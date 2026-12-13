@@ -267,3 +267,64 @@ portadas por tomo, estadísticas por año, compartir estantería.
   Solo Leveling 16 (Norma 15, Ize Press 15, cofre Yen…). Tests: buscar
   «Naruto» y «Naruto 3 en 1» devuelve ambas clases; sin MangaBaka también.
 - Marca v2.5, caché tomo-a-tomo-v2-5. Datos compatibles, sin subir.
+
+## v2.11 · 13 dic 2026 — índice completo en la web y portadas exactas
+
+Causa confirmada por Víctor: `mangabaka.org` y `api.mangabaka.org` no le
+cargan ni con wifi ni con datos móviles, en Brave ni en Chrome. El dominio
+entero es inalcanzable desde su red; no era el navegador ni solo la cuota.
+La app ya no depende de ese dominio para funcionar bien.
+
+- **Índice empaquetado completo** (idea de Víctor: descargar los datos y
+  meterlos en su web): volcado diario de MangaBaka del 13 dic 2026
+  (309.465 series, zip 261 MB) filtrado a título, total de tomos, estado
+  y editoriales/idioma/nota. **Todas las series**, no solo famosas ni
+  solo es/en: 627.956 claves de título, 48,2 MB en crudo en `data/`
+  (128 fragmentos de índice + 128 de series; gzip total por fragmentos
+  18,7 MB). La app descarga solo los dos fragmentos que necesita
+  (~150 KB comprimidos por consulta) y el service worker los cachea.
+  Firebase/Firestore descartado para esto: 309k documentos y límites de
+  lectura del plan gratuito frente a JSON estático gratis en Pages.
+  Licencia CC BY-NC-SA 4.0 con atribución visible en Ajustes y README.
+  Sin portadas de `cdn.mangabaka.org`. Si MangaBaka responde en vivo,
+  sus datos sustituyen a la copia; el selector avisa de la fecha de la
+  copia cuando se usa.
+- **Totales sin MangaBaka**: con el dominio bloqueado a propósito en
+  Chromium real, One Piece da 17 ediciones con Planeta normal **114** y
+  3 en 1 **15** exactos, Naruto 14 ediciones con **72/24**, Kingdom
+  Ivrea España 80, Tower of God 13 ediciones sin 0/0. Selector modal
+  ~153 ms, completo 2,6–4,6 s según libros. Sin bloquear, regresión
+  igual: 17 ediciones, 114/15, modal 152 ms.
+- **Respaldo solo con libros** para series no emparejadas: consultas
+  Open Library con límite 200 por editorial, consulta Planeta en español
+  y techo de serie en idioma original ordenado por fecha; parser que ya
+  no pierde «ONE PIECE 103» por el subtítulo japonés. Si una edición
+  normal localizada alcanza el 55 % del techo, total inferido etiquetado
+  como tal (One Piece Planeta: 103 localizados, techo 114).
+- **Menos gasto de cuota MangaBaka**: debounce 650 ms, caché de búsqueda
+  fresca 6 h sin refresco, sin precarga de ediciones, una llamada en
+  curso por serie, caché negativa 15 min, `match` solo si `search`
+  respondió vacío, sin reintento automático, 429 con `Retry-After`.
+- **Portadas por tomo exactas o ficha numerada**: fuera la cadena que
+  mezclaba tomo reunido, más cercana y genérica. Solo portada si el
+  libro es de esa edición y número con confianza (título serie+número
+  sin palabras extra: fuera Color Walk, Party, Episode A…; editorial e
+  idioma únicos coincidentes; nada de portadas por ISBN de registros
+  agregados). Expansión con `editions.json` de Open Library validando
+  editorial, idioma e ISBN español. Series ya guardadas con portadas
+  viejas se reparan solas al abrir. Cabecera/estantería con la portada
+  exacta del tomo 1 de la edición cuando existe.
+  - One Piece Planeta normal: **91/114 exactas**, 23 ficha numerada
+    (entre ellas el 114, aún sin registro en Open Library).
+  - One Piece Planeta 3 en 1: **3/15 exactas** (8, 9, 11), resto ficha.
+  - Naruto Planeta normal: **69/72 exactas**, 3 ficha.
+  - Naruto Planeta 3 en 1: **6/24 exactas**, resto ficha.
+  - Muestra validada visualmente (One Piece normal 1, 2, 3, 15, 50, 100;
+    3 en 1 8, 11; Naruto 1, 50; Naruto 3 en 1 1, 3): edición y número
+    correctos; alguna variante en catalán de la misma edición Planeta.
+- Marca «Tomo a Tomo v2.11 · 13 dic 2026», caché `tomo-a-tomo-v2-11`.
+  Datos `tomoatomo_v1` compatibles; Firebase sigue aparcado.
+- Ojo al subir: `data/` suma 48,2 MB; la subida por snapshot admite
+  16 MiB por tanda, así que habrá que subir los fragmentos en varias
+  tandas. Sitio Pages resultante ~48 MB, muy por debajo del límite de
+  1 GB; cada consulta descarga ~150 KB comprimidos.

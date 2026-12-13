@@ -159,7 +159,7 @@
         return out; })(),
       volumeCoverKind: (function () { var out = {}, v = raw.volumeCoverKind;
         if (v && typeof v === 'object') Object.keys(v).slice(0, 2000).forEach(function (k) {
-          if (/^\d+$/.test(k) && ['edition','contained','edition-nearest','series'].indexOf(v[k]) >= 0) out[k] = v[k]; });
+          if (/^\d+$/.test(k) && ['edition','contained','edition-nearest','series','none'].indexOf(v[k]) >= 0) out[k] = v[k]; });
         return out; })(),
       volumeMeta: (function () { var out = {}, v = raw.volumeMeta;
         if (v && typeof v === 'object') Object.keys(v).slice(0, 2000).forEach(function (k) {
@@ -233,11 +233,11 @@
     return Object.keys(map).map(function(k){return map[k];});
   }
   function parseBookVolume(title,subtitle){
-    var t=String(title||'')+' '+String(subtitle||'');
-    var ed=detectEdition(t);
+    var tit=String(title||''),sub=String(subtitle||'');
+    var ed=detectEdition(tit+' '+sub);
     // Rangos tipo «Naruto #1-3», «Vols. 7-9»: libro recopilatorio (3 en 1 si
     // reúne 3). El nº de libro es ceil(desde/reunidos): #7-9 es el libro 3.
-    var range=t.match(/(?:#|vols?\.?|volumes?|tomos?)?\s*(\d+)\s*[-–—]\s*(\d+)\b/i);
+    var range=tit.match(/(?:#|vols?\.?|volumes?|tomos?)?\s*(\d+)\s*[-–—]\s*(\d+)\b/i);
     if(range && parseInt(range[2],10)>parseInt(range[1],10)){
       var from=parseInt(range[1],10),to=parseInt(range[2],10),per=to-from+1;
       if(per>=2&&per<=6){
@@ -246,13 +246,85 @@
       }
     }
     // «Naruto Jump Remix nº 01/24»: nº de libro y total de la edición
-    var slash=t.match(/n[º°o]\.?\s*(\d+)\s*\/\s*(\d+)\b/i);
-    var num=slash || t.match(/\b(?:vol\.?|volume|tomo|book|#|n[º°o]\.?|num\.?|número|numero)\s*(\d+)\b/i)
-      || t.match(/\b(?:omnibus|deluxe(?: edition)?|jump remix|3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1(?: edition)?)\s*(?:vol\.?)?\s*(\d+)\b/i)
-      || t.match(/\s(\d{1,3})\s*$/);
+    var slash=tit.match(/n[º°o]\.?\s*(\d+)\s*\/\s*(\d+)\b/i);
+    // El número se busca en el TÍTULO: el subtítulo suele ser el título del
+    // capítulo («ONE PIECE 103» + «解放の戦士») y rompía el número final,
+    // así que los tomos 100+ agregados de Open Library no contaban.
+    var num=slash || tit.match(/\b(?:vol\.?|volume|tomo|book|#|n[º°o]\.?|num\.?|número|numero)\s*(\d+)\b/i)
+      || tit.match(/\b(?:omnibus|deluxe(?: edition)?|jump remix|3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1(?: edition)?)\s*(?:vol\.?)?\s*(\d+)\b/i)
+      || tit.match(/\s(\d{1,3})\s*(?:\([^)]*\))?\s*$/)
+      || sub.match(/\b(?:vol\.?|volume|tomo|#|n[º°o]\.?)\s*(\d+)\b/i);
     return {edition:ed,volumeNumber:num?parseInt(num[1],10):null,
       editionTotal:slash?parseInt(slash[2],10):null,
       containsFrom:null,containsTo:null};
+  }
+  // ¿Es este libro, con confianza, el tomo N de ESTA edición? Título =
+  // serie + número (+ palabras de edición) y nada más: fuera spin-offs
+  // (Party, Color Walk, Episode A, Strong World…), editorial única que
+  // coincide e idioma único que coincide. Los registros agregados de
+  // Open Library (20 editoriales, 9 idiomas) no dan portada exacta:
+  // su cover_i es de otra edición. Devuelve el nº o null.
+  var EDITION_WORDS={n:1,no:1,num:1,numero:1,vol:1,vols:1,volume:1,volumes:1,
+    tomo:1,tomos:1,book:1,books:1,parte:1,part:1,'3en1':1,omnibus:1,
+    deluxe:1,integral:1,jump:1,remix:1,kanzenban:1,edition:1,edicion:1,
+    perfecta:1,perfect:1,ultimate:1,wideban:1,aizoban:1,bunkoban:1,box:1,
+    set:1,cofre:1,estuche:1,tankobon:1,tankoubon:1,hardcover:1};
+  function exactVolumeBook(book,seriesTitle,edition){
+    if(!book||!edition||!edition.publisher)return null;
+    var p=parseBookVolume(book.title,book.subtitle);
+    if(!p.volumeNumber)return null;
+    var sameFormat=edition.editionKey==='standard'?!p.edition:
+      (p.edition&&(p.edition.key===edition.editionKey||
+        (['deluxe','3in1'].indexOf(p.edition.key)>=0&&
+         ['deluxe','3in1'].indexOf(edition.editionKey)>=0)));
+    if(!sameFormat)return null;
+    var seriesTokens=normalizeTitle(seriesTitle).split(' ').filter(Boolean);
+    var tokens=normalizeTitle(book.title).split(' ').filter(Boolean);
+    for(var i=0;i<seriesTokens.length;i++)
+      if(tokens[i]!==seriesTokens[i])return null;
+    var rest=tokens.slice(seriesTokens.length).join(' ')
+      .replace(/\b3 (en|in) 1\b/g,'3en1').split(' ').filter(Boolean),numbers=[];
+    for(var j=0;j<rest.length;j++){
+      if(/^\d+$/.test(rest[j]))numbers.push(parseInt(rest[j],10));
+      else if(!EDITION_WORDS[rest[j]])return null;
+    }
+    if(p.containsFrom){ // rango «#1-3»: números del rango
+      if(numbers.length!==2||numbers[0]!==p.containsFrom||numbers[1]!==p.containsTo)return null;
+    }else if(numbers.length!==1||numbers[0]!==p.volumeNumber)return null;
+    var pubs=(book.publishers&&book.publishers.length?book.publishers:[book.publisher||''])
+      .filter(Boolean);
+    if(!pubs.length)return null;
+    var want=normalizeTitle((canonicalPublisher(edition.publisher)||{}).name||edition.publisher);
+    var allMatch=pubs.every(function(pub){
+      var canon=canonicalPublisher(pub);
+      var n=normalizeTitle(canon?canon.name:pub);
+      return n===want||n.indexOf(want+' ')===0||want.indexOf(n+' ')===0;});
+    if(!allMatch)return null;
+    var langs=(book.languages||[]).map(function(x){return String(x).toLowerCase();});
+    if(langs.length&&edition.language){
+      var map={es:['es','spa'],ca:['ca','cat'],en:['en','eng'],ja:['ja','jpn'],
+        ko:['ko','kor'],zh:['zh','chi','zho'],'es-la':['es','spa'],
+        fr:['fr','fre','fra'],de:['de','ger','deu'],pt:['pt','por'],
+        'pt-br':['pt','por'],it:['it','ita'],tr:['tr','tur']};
+      var ok=map[String(edition.language).toLowerCase()]||[String(edition.language).toLowerCase()];
+      if(!langs.every(function(l){return ok.indexOf(l)>=0;}))return null;
+    }
+    return p.volumeNumber;
+  }
+  // Techo de la serie según catálogos: tomo normal más alto con título
+  // exacto en cualquier editorial/idioma (One Piece: 114 en libros).
+  function seriesCeilingFromBooks(books,seriesTitle){
+    var ceil=0,st=normalizeTitle(seriesTitle);
+    (books||[]).forEach(function(b){
+      var p=parseBookVolume(b.title,b.subtitle);
+      if(p.edition||!p.volumeNumber)return;
+      var tokens=normalizeTitle(b.title).split(' ').filter(Boolean);
+      var seriesTokens=st.split(' ').filter(Boolean);
+      for(var i=0;i<seriesTokens.length;i++)if(tokens[i]!==seriesTokens[i])return;
+      var rest=tokens.slice(seriesTokens.length);
+      if(rest.length===1&&/^\d+$/.test(rest[0]))ceil=Math.max(ceil,p.volumeNumber);
+    });
+    return ceil;
   }
   function editionKeyOf(series){
     if(series && series.editionKey) return series.editionKey;
@@ -319,7 +391,7 @@
       if(PUBLISHER_CANON[i][0].test(n)) return {name:PUBLISHER_CANON[i][1],language:PUBLISHER_CANON[i][2]};
     return null;
   }
-  function editionsFromBooks(books){
+  function editionsFromBooks(books,seriesTitle){
     var map={};
     (books||[]).forEach(function(b){
       var p=parseBookVolume(b.title,b.subtitle);
@@ -341,19 +413,25 @@
         if(!map[k]) map[k]={name:(name?name+' · ':'')+ed.label,publisher:name,language:lang,
           format:ed.label,editionKey:ed.key,volumesPerBook:ed.perBook,totalVolumes:0,
           note:'Detectada en catálogos de libros',source:b.source||'openlibrary',
-          cover:'',coverCandidates:[],_coverVol:1e9,_maxVol:0};
+          cover:'',coverCandidates:[],_coverVol:1e9,_maxVol:0,_vols:{}};
         var e=map[k];
         e._maxVol=Math.max(e._maxVol,p.editionTotal||p.volumeNumber);
-        var cands=(b.coverCandidates&&b.coverCandidates.length?b.coverCandidates:(b.cover?[b.cover]:[]))
-          .filter(function(u){return typeof u==='string'&&u;});
-        if(cands.length&&p.volumeNumber<e._coverVol){e._coverVol=p.volumeNumber;
-          e.coverCandidates=cands.slice(0,8);e.cover=cands[0];}
+        e._vols[p.volumeNumber]=1;
+        // Portada de la edición solo si el libro es exacto de esta
+        // edición y número (antes salía Color Walk como portada de la
+        // edición normal de Planeta). Solo cover_i: las portadas por
+        // ISBN del registro pueden ser de otra edición.
+        var exactN=seriesTitle?exactVolumeBook(b,seriesTitle,
+          {publisher:name,language:lang,editionKey:ed.key}):null;
+        if(exactN&&b.cover&&exactN<e._coverVol){e._coverVol=exactN;
+          e.coverCandidates=[b.cover];e.cover=b.cover;}
       });
     });
     return Object.keys(map).map(function(k){var e=map[k];
       // Solo consta el tomo 1: total desconocido, no «1 tomo conocido»
       e.totalVolumes=e._maxVol>1?e._maxVol:0;
-      delete e._coverVol;delete e._maxVol;return e;});
+      e.localizedVolumes=Object.keys(e._vols).length;
+      delete e._coverVol;delete e._maxVol;delete e._vols;return e;});
   }
   // Fusiona ediciones de MangaBaka + libros sin ocultar ninguna clase:
   // misma editorial+formato+idioma se une (total mayor, portada de libros),
@@ -381,6 +459,8 @@
         // (Panini España Berserk 43), no los tomos localizados en libros (15)
         if(!existing.totalVolumes&&!(existing.editionKey==='standard'&&series.totalVolumes))
           existing.totalVolumes=e.totalVolumes||0;
+        if(e.localizedVolumes)existing.localizedVolumes=
+          Math.max(existing.localizedVolumes||0,e.localizedVolumes);
         if(!existing.language) existing.language=e.language||'';
       }else out.push(Object.assign({},e));
     });
@@ -399,6 +479,17 @@
           // Serie terminada: 72 tomos en libros de 3 = 24 exactos, no «al menos»
           if(e.totalVolumes===Math.ceil(total/e.volumesPerBook)) e.exactTotal=true;
         }});
+    // Sin MangaBaka y serie en curso: si los catálogos localizan la
+    // mayoría de tomos de una edición normal y el techo de la serie en
+    // libros es mayor, el total útil es el techo (One Piece Planeta:
+    // 103 localizados, techo 114), marcado como inferido, no exacto.
+    var ceiling=series.ceilingVolumes||0;
+    if(ceiling)out.forEach(function(e){
+      if(e.editionKey==='standard'&&e.source!=='mangabaka'&&
+         e.totalVolumes&&e.totalVolumes<ceiling&&
+         (e.localizedVolumes||0)>=Math.max(15,ceiling*0.55)){
+        e.localizedMax=e.totalVolumes;e.totalVolumes=ceiling;e.inferredTotal=true;}
+    });
     out.forEach(function(e){delete e._bakaNoCount;});
     if(!out.some(function(e){return e.editionKey==='standard';}))
       out.push({name:'Edición normal',publisher:'',language:'',format:'Edición normal',
@@ -493,6 +584,8 @@
     parsePublisherEditions: parsePublisherEditions, parseBookVolume: parseBookVolume,
     editionKeyOf: editionKeyOf, reconcileTotal: reconcileTotal, langMatches: langMatches, publisherMatches: publisherMatches,
     editionsFromBooks: editionsFromBooks, mergeEditions: mergeEditions, groupEditions: groupEditions, langRank: langRank,
+    exactVolumeBook: exactVolumeBook, seriesCeilingFromBooks: seriesCeilingFromBooks,
+    canonicalPublisher: canonicalPublisher,
     chunkText: chunkText, hashText: hashText, mergeSeries: mergeSeries, mergeLibraries: mergeLibraries, EDITION_PATTERNS: EDITION_PATTERNS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.TomoCore = api;

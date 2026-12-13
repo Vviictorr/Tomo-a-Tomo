@@ -23,7 +23,10 @@ function coverList(){
  const out=[];
  for(const a of arguments){const arr=Array.isArray(a)?a:[a];
   for(const u of arr){const f=fixCoverUrl(u);if(f&&!out.includes(f))out.push(f);}}
- return out;
+ // cdn.mangabaka.org es inalcanzable desde la red de Víctor: solo como
+ // último candidato, nunca la portada de la que dependa la app.
+ return out.filter(u=>!/cdn\.mangabaka\.org/.test(u))
+   .concat(out.filter(u=>/cdn\.mangabaka\.org/.test(u)));
 }
 window.imgFallback=function(el){
  let list=[];try{list=JSON.parse(el.dataset.fallbacks||'[]');}catch(e){}
@@ -44,14 +47,26 @@ function editionPlaceholder(title,editionName){
 // especial. Si aún no hay portada exacta localizada, placeholder con el
 // nombre de la edición mientras la reparación automática la busca.
 function displayCovers(s){
+ // Portada de la edición si se localizó exacta (también en normal:
+ // antes la cabecera Planeta enseñaba la japonesa de la serie).
+ const exact=coverList(s.volumeCoverKind?.[1]==='edition'?s.volumeCovers?.[1]:'');
+ if(exact.length)return exact;
  if(C.editionKeyOf(s)==='standard')return seriesCovers(s);
- const exact=coverList(s.editionCover,s.editionCoverCandidates,
-   s.volumeCoverKind?.[1]==='edition'?s.volumeCovers?.[1]:'');
- return exact.length?exact:[editionPlaceholder(s.title,s.editionName)];
+ return [editionPlaceholder(s.title,s.editionName)];
 }
+function volumePlaceholder(title,editionName,n){
+ const t=esc(String(title||'').slice(0,26)),e=esc(String(editionName||'').slice(0,30));
+ return 'data:image/svg+xml;utf8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><rect width="200" height="300" fill="#2a1b4a"/><rect x="34" y="44" width="132" height="212" rx="10" fill="#ffb703"/><text x="100" y="150" text-anchor="middle" font-family="sans-serif" font-size="64" font-weight="800" fill="#2a1b4a">${n}</text><text x="100" y="196" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="700" fill="#2a1b4a">${t}</text><text x="100" y="220" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#2a1b4a">${e}</text></svg>`);
+}
+// Portada de un tomo: solo la exacta de su edición y número. Si no se
+// localizó, ficha numerada; nunca la genérica ni la de otra edición
+// disfrazada (Víctor: «portadas de todo menos de lo que tiene que ser»).
 function volumeCandidates(s,n){
+ const kind=s.volumeCoverKind?.[n];
+ if(kind==='edition')return coverList(s.volumeCoverCandidates?.[n],s.volumeCovers?.[n]);
+ if(kind)return[volumePlaceholder(s.title,s.editionName,n)];
  return coverList(s.volumeCoverCandidates?.[n],s.volumeCovers?.[n],
-   C.editionKeyOf(s)==='standard'?seriesCovers(s):displayCovers(s),seriesCovers(s));
+   volumePlaceholder(s.title,s.editionName,n));
 }
 
 function load(){for(const k of[LS_KEY,LS_BACKUP]){try{const r=localStorage.getItem(k);if(r){const s=C.sanitizeBackup(JSON.parse(r));if(s.valid){s.series.forEach(x=>{x.cover=fixCoverUrl(x.cover);x.coverCandidates=coverList(x.coverCandidates,x.cover);x.editionCover=fixCoverUrl(x.editionCover);x.editionCoverCandidates=coverList(x.editionCoverCandidates,x.editionCover);if(x.volumeCovers)for(const k in x.volumeCovers)x.volumeCovers[k]=fixCoverUrl(x.volumeCovers[k]);if(x.volumeCoverCandidates)for(const k in x.volumeCoverCandidates)x.volumeCoverCandidates[k]=coverList(x.volumeCoverCandidates[k]);});return{series:s.series};}}}catch(e){}}return{series:[]};}
@@ -73,7 +88,10 @@ async function fetchJson(url,opts={},timeout=9000){const ctl=new AbortController
  const ext=opts._signal;delete opts._signal;
  const onAbort=()=>ctl.abort();
  if(ext){if(ext.aborted)ctl.abort();else ext.addEventListener('abort',onAbort,{once:true});}
- try{const r=await fetch(url,{...opts,signal:ctl.signal});if(!r.ok)throw new Error(r.status);return await r.json();}
+ try{const r=await fetch(url,{...opts,signal:ctl.signal});
+  if(!r.ok){const e=new Error(r.status);e.status=r.status;
+   e.retryAfter=Number(r.headers.get('retry-after'))||0;throw e;}
+  return await r.json();}
  finally{clearTimeout(h);if(ext)ext.removeEventListener('abort',onAbort);}}
 
 /* ---------- Idioma del contenido (sinopsis; títulos nunca) ---------- */
@@ -266,14 +284,14 @@ async function searchKitsu(q,signal){
   totalVolumes:a.volumeCount||0,chapters:a.chapterCount,genres:[],score:a.averageRating?Number(a.averageRating)/10:null,
   year:a.startDate?Number(String(a.startDate).slice(0,4)):null,authors:[]};});
 }
-async function searchOpenLibraryBooks(q,limit){
+async function searchOpenLibraryBooks(q,limit,extra){
  const fields='key,title,subtitle,publisher,first_publish_year,cover_i,isbn,language,author_name';
- const d=await fetchJson('https://openlibrary.org/search.json?limit='+(limit||100)+'&fields='+fields+'&q='+encodeURIComponent(q),{},8000);
+ const d=await fetchJson('https://openlibrary.org/search.json?limit='+(limit||100)+'&fields='+fields+(extra||'')+'&q='+encodeURIComponent(q),{},8000);
  return (d.docs||[]).map(doc=>({source:'openlibrary',title:doc.title,subtitle:doc.subtitle||'',
   publisher:(doc.publisher||[])[0]||'',publishers:doc.publisher||[],year:doc.first_publish_year,
   cover:doc.cover_i?`https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`:'',
-  coverCandidates:coverList(doc.cover_i?`https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`:'',
-   ...((doc.isbn||[]).filter(x=>String(x).length===13).slice(0,2).map(x=>`https://covers.openlibrary.org/b/isbn/${x}-M.jpg`))),
+  coverCandidates:doc.cover_i?[`https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`]:[],
+  coverId:doc.cover_i||null,
   isbn:(doc.isbn||[]).find(x=>String(x).length===13)||(doc.isbn||[])[0]||'',
   languages:doc.language||[],authors:doc.author_name||[],key:doc.key}));
 }
@@ -341,7 +359,7 @@ async function doSearch(q){
  if(cached&&Date.now()-cached.at<24*3600*1000){
   Object.assign(groups,cached.groups);done=order.length;ok=Object.keys(groups).length;
   renderProgress();
-  if(Date.now()-cached.at<60*1000){prefetchEditions();return;} // muy reciente: no repetir llamadas
+  if(Date.now()-cached.at<6*3600*1000){prefetchEditions();return;} // fresca: no repetir llamadas (MangaBaka tiene límite y a Víctor ni le llega el dominio)
   done=0;ok=0; // se muestra la caché y se refresca por detrás
  }
  $('#searchStatus').textContent='Buscando…';
@@ -366,7 +384,7 @@ $('#originChips').addEventListener('click',e=>{const b=e.target.closest('[data-o
  const q=$('#searchInput').value.trim();if(q)doSearch(q);});
 $('#searchForm').onsubmit=e=>{e.preventDefault();const q=$('#searchInput').value.trim();if(q)doSearch(q);};
 $('#searchInput').addEventListener('input',e=>{clearTimeout(searchTimer);const q=e.target.value.trim();
- if(q.length<3)return;searchTimer=setTimeout(()=>doSearch(q),300);});
+ if(q.length<3)return;searchTimer=setTimeout(()=>doSearch(q),650);});
 async function loadTrending(){
  $('#trendingBox').innerHTML=`<h3>${icon('flame')} Tendencias</h3><p class="muted">Cargando…</p>`;
  let items=[];
@@ -389,8 +407,9 @@ function prefetchEditions(){
  if(!targets.length)return;
  prefetchTimer=setTimeout(()=>{ // sin prisa y sin gastar límite si sigue escribiendo
   for(const top of targets){
-   if(!(booksCacheHit(top.title)&&!booksCachePartial(top.title)))bookEditions(top.title).catch(()=>{});
-   if(!top.publishers?.length)ensureMangaBaka(top).catch(()=>{});
+   if(!(booksCacheHit(top.title)&&!booksCachePartial(top.title)))bookEditions(top.title,top.origin).catch(()=>{});
+   // Sin precarga de MangaBaka: gastaba cuota y a Víctor el dominio ni
+   // le carga; el selector usa el índice empaquetado al instante.
   }
  },900);
 }
@@ -413,7 +432,7 @@ function renderResults(){
 /* ---------- Ediciones y portadas por tomo ---------- */
 function langRank(l){l=String(l||'').toLowerCase();
  if(l==='es')return 0;if(l.startsWith('es'))return 1;if(l==='ca')return 2;if(l==='en')return 3;return 4;}
-const LS_BOOKS='tomoatomo_books_v1';
+const LS_BOOKS='tomoatomo_books_v2'; // v2: libros con clave de obra para portadas exactas
 function booksCache(){try{return JSON.parse(localStorage.getItem(LS_BOOKS)||'{}');}catch(e){return{};}}
 function booksCacheHit(title){const h=booksCache()[C.normalizeTitle(title)];
  return h&&Date.now()-h.at<7*24*3600*1000&&h.books&&h.books.length?h.books:null;}
@@ -426,7 +445,7 @@ function writeBooksCache(key,books,partial){
   const keys=Object.keys(c);if(keys.length>25)delete c[keys[0]];
   localStorage.setItem(LS_BOOKS,JSON.stringify(c));}catch(e){}}
 const bookJobs=new Map(); // título -> promesa en curso (precarga y selector comparten)
-function bookEditions(title,onStage){
+function bookEditions(title,origin,onStage){
  const key=C.normalizeTitle(title);
  const cached=booksCacheHit(title);
  if(cached&&!booksCachePartial(title)){if(onStage)onStage(cached,true);return Promise.resolve(cached);}
@@ -434,8 +453,12 @@ function bookEditions(title,onStage){
   if(onStage)job.then(b=>onStage(b,true),()=>{});return job;}
  const stage1=[title,title+' omnibus',title+' 3 en 1',
   'title:"'+title+'" publisher:"Planeta Cómic"'];
+ const origLang={JP:'jpn',KR:'kor',CN:'chi'}[origin]||'jpn';
  const stage2=[title+' deluxe',title+' Jump Remix',title+' edición integral',
-  ...['Norma Editorial','Ivrea','Panini','VIZ','Glénat'].map(p=>'title:"'+title+'" publisher:"'+p+'"')];
+  ...['Norma Editorial','Ivrea','Panini','VIZ','Glénat'].map(p=>'title:"'+title+'" publisher:"'+p+'"'),
+  'title:"'+title+'" publisher:"Planeta" language:spa',
+  // Techo de la serie: tomos recientes en idioma original (One Piece 114)
+  {q:'title:"'+title+'" language:'+origLang,extra:'&sort=new'}];
  const seen=new Set();let books=[];
  const add=list=>{books=books.concat(list
   .filter(b=>!/color walk|art ?book|guide ?book|data ?book|fan ?book|illustration/i.test(b.title+' '+(b.subtitle||'')))
@@ -443,19 +466,20 @@ function bookEditions(title,onStage){
   .filter(b=>{const k=C.normalizeTitle(b.title)+'|'+(b.publisher||'')+'|'+(b.isbn||'');
    if(seen.has(k))return false;seen.add(k);return true;}));};
  let anyOlOk=false;
- const launch=(queries,pubLimit,genLimit)=>queries.flatMap(q=>[
-  searchOpenLibraryBooks(q,/publisher:/.test(q)?pubLimit:genLimit).then(list=>{anyOlOk=true;add(list);},()=>{}),
-  searchGoogleBooks(q).then(add,()=>{})]);
+ const launch=(queries,pubLimit,genLimit)=>queries.flatMap(item=>{
+  const q=typeof item==='string'?item:item.q,extra=typeof item==='string'?'':item.extra;
+  return [searchOpenLibraryBooks(q,/publisher:/.test(q)?pubLimit:genLimit,extra).then(list=>{anyOlOk=true;add(list);},()=>{}),
+   searchGoogleBooks(q).then(add,()=>{})];});
  const job=(async()=>{
   if(cached){books=cached.slice();
    books.forEach(b=>seen.add(C.normalizeTitle(b.title)+'|'+(b.publisher||'')+'|'+(b.isbn||'')));
    if(onStage)onStage(books,false); // caché parcial al instante
-   await Promise.allSettled(launch(stage2,100,60));
+   await Promise.allSettled(launch(stage2,200,60));
   }else{
    // Todas las consultas a la vez (antes tanda2 esperaba a tanda1 y el
    // selector «completo» tardaba ~5 s); se pinta en cuanto llega la
    // tanda clave y se completa por detrás.
-   const p1=launch(stage1,100,60),p2=launch(stage2,100,60);
+   const p1=launch(stage1,200,60),p2=launch(stage2,200,60);
    await Promise.allSettled(p1);
    if(anyOlOk)writeBooksCache(key,books,true); // si cierra ahora, ya hay algo guardado
    if(onStage)onStage(books,false); // selector útil ya, sin esperar al resto
@@ -471,19 +495,18 @@ function bookEditions(title,onStage){
  job.finally(()=>bookJobs.delete(key));
  return job;
 }
-// Libros que son de verdad de esta edición (formato + editorial + idioma).
-// Sin este filtro, el tomo 34 del omnibus de VIZ se colaba en la Planeta 3 en 1.
-function booksForEdition(books,edition){
- return (books||[]).filter(b=>{const p=C.parseBookVolume(b.title,b.subtitle);
-  const sameFormat=edition.editionKey==='standard'?!p.edition:(p.edition&&p.edition.key===edition.editionKey);
-  return sameFormat&&C.publisherMatches(b,edition)&&C.langMatches(b.languages,edition.language);});
+// Libros exactos de esta edición y número (título serie+número, editorial
+// e idioma únicos que coinciden). Sin este rigor entraban Color Walk,
+// Party, Episode A y registros agregados con portada de otra edición.
+function booksForEdition(books,edition,seriesTitle){
+ return (books||[]).filter(b=>C.exactVolumeBook(b,seriesTitle,edition));
 }
-function editionCoverFromBooks(books,edition){
- const exact=booksForEdition(books,edition)
-  .map(b=>({b,n:C.parseBookVolume(b.title,b.subtitle).volumeNumber}))
-  .filter(x=>x.n&&coverList(x.b.coverCandidates,x.b.cover).length)
+function editionCoverFromBooks(books,edition,seriesTitle){
+ const exact=booksForEdition(books,edition,seriesTitle)
+  .map(b=>({b,n:C.exactVolumeBook(b,seriesTitle,edition)}))
+  .filter(x=>x.n&&x.b.cover)
   .sort((a,b)=>a.n-b.n);
- return exact.length?coverList(exact[0].b.coverCandidates,exact[0].b.cover):[];
+ return exact.length?[exact[0].b.cover]:[];
 }
 function editionCache(){try{return JSON.parse(localStorage.getItem(LS_EDITIONS)||'{}');}catch(e){return{};}}
 function cacheEditions(m){
@@ -506,40 +529,95 @@ function applyEditionCache(m){
  return !!(m.publishers&&m.publishers.length);
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-// MangaBaka es la fuente de editoriales/ediciones. Su respuesta pesa
-// (~350 KB) y con el timeout viejo de 4,5 s no llegaba en conexiones
-// lentas: el selector salía solo con libros de Open Library («2 tomos
-// conocidos» en la Planeta normal). Ahora: caché local, timeout 12 s y
-// hasta 3 intentos antes de rendirse, avisando en el modal.
-async function ensureMangaBaka(m){
+/* Índice de ediciones empaquetado en la propia web (data/): volcado de
+   MangaBaka filtrado a lo mínimo, TODAS las series, en fragmentos.
+   mangabaka.org y api.mangabaka.org son inalcanzables desde la red de
+   Víctor (ni wifi ni datos, Brave y Chrome), así que la app no puede
+   depender de ese dominio: consulta dos fragmentos de GitHub Pages.
+   Datos MangaBaka CC BY-NC-SA 4.0, fecha en data/meta.json. */
+const FALLBACK_SHARDS=128;
+const fnv1a=str=>{let h=0x811c9dc5;for(let i=0;i<str.length;i++){
+ h^=str.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}return h;};
+const shardName=(prefix,n)=>'data/'+prefix+'-'+String(n).padStart(3,'0')+'.json';
+const fallbackCache=new Map();
+let fallbackMeta=null;
+async function lookupFallback(title){
+ const key=C.normalizeTitle(title);
+ if(fallbackCache.has(key))return fallbackCache.get(key);
+ const job=(async()=>{
+  try{
+   if(!fallbackMeta)fallbackMeta=await fetchJson('data/meta.json',{},8000).catch(()=>null);
+   const idx=await fetchJson(shardName('index',fnv1a(key)%FALLBACK_SHARDS),{},8000);
+   const id=idx[key]||idx[C.normalizeTitle(C.stripEditionWords(title))];
+   if(!id)return null;
+   const entries=await fetchJson(shardName('series',id%FALLBACK_SHARDS),{},8000);
+   const e=entries[String(id)];
+   if(!e)return null;
+   return{title:e[0],totalVolumes:e[1]||0,status:e[2]||'',sourceId:id,
+    publishers:(e[3]||[]).map(p=>({name:p[0],language:p[1]||'',note:p[2]||''})),
+    generatedAt:fallbackMeta?fallbackMeta.generatedAt:''};
+  }catch(e){return null;}
+ })();
+ fallbackCache.set(key,job);
+ return job;
+}
+function applyFallback(m,hit){
+ if(!hit)return false;
+ const seen=new Set((m.publishers||[]).map(x=>C.normalizeTitle(x.name)+'|'+(x.language||'')));
+ m.publishers=[...(m.publishers||[]),...hit.publishers
+   .filter(x=>!seen.has(C.normalizeTitle(x.name)+'|'+(x.language||'')))];
+ if(!m.totalVolumes)m.totalVolumes=hit.totalVolumes||0;
+ if(!m.status)m.status=hit.status;
+ m.sourceIds={...(m.sourceIds||{}),mangabaka:hit.sourceId};
+ m._fallbackDate=hit.generatedAt||'';
+ return !!(m.publishers&&m.publishers.length);
+}
+// MangaBaka en vivo cuando responde; si no, índice empaquetado. Una sola
+// llamada en curso por serie y caché negativa: nada de gastar cuota con
+// precargas ni reintentos automáticos (límite 30/min, ráfaga 5; si hay
+// 429 se respeta Retry-After y no se reintenta en esta sesión).
+const bakaJobs=new Map(),bakaFailAt=new Map();
+async function ensureMangaBaka(m,force){
  const rich=()=>{const parsed=C.parsePublisherEditions(m.publishers||[]);
   return parsed.length&&parsed.some(e=>e.editionKey==='standard')&&m.totalVolumes;};
- if(rich()){cacheEditions(m);return true;}
+ if(rich()&&!m._fallbackDate){cacheEditions(m);return true;}
  applyEditionCache(m);
- if(rich())return true;
- try{
-  let found=[];
-  try{found=await searchMangaBaka(m.title);}catch(e){}
-  if(!found.some(x=>x.publishers?.length)){
-   try{const viaMatch=await matchMangaBaka(m.title);
-    if(viaMatch.some(x=>x.publishers?.length))found=viaMatch;}catch(e){}
-  }
-  const exact=found.find(x=>C.normalizeTitle(x.title)===C.normalizeTitle(m.title))
-   ||found.find(x=>C.normalizeTitle(C.stripEditionWords(x.title))===C.normalizeTitle(C.stripEditionWords(m.title)))
-   ||found[0];
-  if(exact){
-   const seen=new Set((m.publishers||[]).map(x=>C.normalizeTitle(x.name)+'|'+(x.language||'')));
-   m.publishers=[...(m.publishers||[]),...(exact.publishers||[])
-     .filter(x=>!seen.has(C.normalizeTitle(x.name)+'|'+(x.language||'')))];
-   if(!m.totalVolumes)m.totalVolumes=exact.totalVolumes||0;
-   if(!m.status)m.status=exact.status;
-   m.sourceIds={...(m.sourceIds||{}),mangabaka:exact.sourceId};
-   m.coverCandidates=coverList(m.coverCandidates,exact.coverCandidates,exact.cover);
-   if(!m.cover)m.cover=exact.cover;
-   cacheEditions(m);
-  }
- }catch(e){}
- return !!(m.publishers&&m.publishers.length);
+ if(rich()&&!m._fallbackDate)return true;
+ const key=C.normalizeTitle(m.title);
+ if(bakaJobs.has(key))return bakaJobs.get(key);
+ const job=(async()=>{
+  // Primero el índice local: totales exactos al instante aunque el
+  // dominio de MangaBaka sea inalcanzable.
+  const hit=await lookupFallback(m.title);
+  if(hit)applyFallback(m,hit);
+  const lastFail=bakaFailAt.get(key)||0;
+  if(!force&&Date.now()-lastFail<15*60*1000)return !!(m.publishers&&m.publishers.length);
+  try{
+   let found=[],searchOk=false;
+   try{found=await searchMangaBaka(m.title);searchOk=true;}
+   catch(e){bakaFailAt.set(key,Date.now()+(e.status===429?(e.retryAfter||60)*1000:0));}
+   if(searchOk&&!found.some(x=>x.publishers?.length)){
+    try{const viaMatch=await matchMangaBaka(m.title);
+     if(viaMatch.some(x=>x.publishers?.length))found=viaMatch;}catch(e){}
+   }
+   const exact=found.find(x=>C.normalizeTitle(x.title)===C.normalizeTitle(m.title))
+    ||found.find(x=>C.normalizeTitle(C.stripEditionWords(x.title))===C.normalizeTitle(C.stripEditionWords(m.title)));
+   if(exact&&exact.publishers?.length){
+    m.publishers=exact.publishers; // datos en vivo sustituyen al índice
+    if(exact.totalVolumes)m.totalVolumes=exact.totalVolumes;
+    if(exact.status)m.status=exact.status;
+    m.sourceIds={...(m.sourceIds||{}),mangabaka:exact.sourceId};
+    m.coverCandidates=coverList(exact.coverCandidates,m.coverCandidates);
+    if(!m.cover)m.cover=exact.cover;
+    delete m._fallbackDate;
+    cacheEditions(m);
+   }
+  }catch(e){}
+  return !!(m.publishers&&m.publishers.length);
+ })();
+ bakaJobs.set(key,job);
+ job.finally(()=>bakaJobs.delete(key));
+ return job;
 }
 async function chooseEdition(m,wishlist){
  // Selector PROGRESIVO: se abre al instante con lo ya conocido (caché o
@@ -559,10 +637,11 @@ async function chooseEdition(m,wishlist){
   // seguía abierto). Solo es cierre si ya se había abierto.
   if(closed)return;
   if(opened&&$('#modal').classList.contains('hidden')){closed=true;return;}
+  m.ceilingVolumes=C.seriesCeilingFromBooks(books,m.title);
   let editions=C.mergeEditions(C.parsePublisherEditions(m.publishers||[]),
-    C.editionsFromBooks(books),m);
-  editions.forEach(e=>{if(e.editionKey!=='standard'&&!e.coverCandidates?.length){
-    e.coverCandidates=editionCoverFromBooks(books,e);e.cover=e.coverCandidates[0]||'';}});
+    C.editionsFromBooks(books,m.title),m);
+  editions.forEach(e=>{if(!e.coverCandidates?.length){
+    e.coverCandidates=editionCoverFromBooks(books,e,m.title);e.cover=e.coverCandidates[0]||'';}});
   const groups=C.groupEditions(editions,wantedEdition);
   const flat=groups.flatMap(g=>g.editions);
   const langName=l=>({es:'Español','es-la':'Español (Latinoamérica)',ca:'Català',en:'English',ja:'Japonés',ko:'Coreano',zh:'Chino'}[String(l||'').toLowerCase()]||l||'');
@@ -571,15 +650,15 @@ async function chooseEdition(m,wishlist){
    ${imgTag(e.editionKey==='standard'?coverList(e.coverCandidates,m.cover,m.coverCandidates)
      :coverList(e.coverCandidates,e.cover,editionPlaceholder(m.title,e.name)),"")}<span>
    <h4>${esc(e.name)}${matchW(e)?' · la edición que buscabas':''}</h4>
-   <p>${e.totalVolumes?((e.source==='mangabaka'||e.exactTotal)?e.totalVolumes+(e.totalVolumes===1?' tomo':' tomos'):'Al menos '+e.totalVolumes+' tomos localizados en catálogos; total por confirmar'):'Tomos por confirmar en las fuentes'}${e.language?' · '+esc(langName(e.language)):''}
+   <p>${e.totalVolumes?((e.source==='mangabaka'||e.exactTotal)?e.totalVolumes+(e.totalVolumes===1?' tomo':' tomos'):e.inferredTotal?e.totalVolumes+' tomos según el techo de la serie en catálogos ('+(e.localizedMax||e.localizedVolumes||0)+' localizados de esta edición)':'Al menos '+e.totalVolumes+' tomos localizados en catálogos; total por confirmar'):'Tomos por confirmar en las fuentes'}${e.language?' · '+esc(langName(e.language)):''}
    ${e.volumesPerBook>1?' · cada libro reúne '+e.volumesPerBook+' tomos':''}</p>
    ${e.note?`<p>${esc(e.note)}</p>`:''}</span></button>`;};
   const searching=!bakaDone||!booksDone;
   openModal(`<h2>${icon('layers')} Elige edición</h2><p><b>${esc(m.title)}</b>
   ${wantedEdition?`· buscabas <b>${esc(wantedEdition.label)}</b>`:''}</p>
   ${searching?`<p class="muted">Buscando más ediciones en las fuentes… (${flat.length} de momento, puedes elegir ya)</p>`
-   :bakaOk?`<p class="muted">${flat.length} ${flat.length===1?'edición conocida':'ediciones conocidas'} en las fuentes, agrupadas por idioma.${booksOk?'':' Los catálogos de libros no respondieron: puede faltar alguna edición o portada.'} El número de tomos lo dan las bases de datos según la edición; si la serie sigue, la app lo actualiza sola.</p>`
-   :`<p class="warn">MangaBaka, la fuente de editoriales, no respondió. ${flat.length===1?'Esta edición sale':'Estas '+flat.length+' ediciones salen'} de catálogos de libros y los totales pueden quedarse cortos. <button id="retryEditions">Reintentar</button></p>`}
+   :bakaOk?`<p class="muted">${flat.length} ${flat.length===1?'edición conocida':'ediciones conocidas'} en las fuentes, agrupadas por idioma.${m._fallbackDate?' MangaBaka no responde desde tu red: ediciones de la copia guardada en la web el '+esc(m._fallbackDate)+'.':''}${booksOk?'':' Los catálogos de libros no respondieron: puede faltar alguna edición o portada.'} El número de tomos lo dan las bases de datos según la edición; si la serie sigue, la app lo actualiza sola.</p>`
+   :`<p class="warn">Ni MangaBaka ni su copia guardada en la web han dado ediciones de esta serie. ${flat.length===1?'Esta edición sale':'Estas '+flat.length+' ediciones salen'} de catálogos de libros y los totales pueden quedarse cortos. <button id="retryEditions">Reintentar</button></p>`}
   ${groups.map(g=>`<h3 class="ed-group">${esc(g.label)} <small>(${g.editions.length})</small></h3>`+
     g.editions.map(edBtn).join('')).join('')}`);
   opened=true;
@@ -588,19 +667,14 @@ async function chooseEdition(m,wishlist){
   if(card)card.onscroll=()=>{render._scroll=card.scrollTop;};
   document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{closed=true;addSeries(m,flat[+b.dataset.ed],wishlist,books);});
   const retry=document.getElementById('retryEditions');
-  if(retry)retry.onclick=()=>chooseEdition(m,wishlist);
+  if(retry)retry.onclick=()=>{bakaFailAt.delete(C.normalizeTitle(m.title));chooseEdition(m,wishlist);};
  };
  render();
  const jobs=[];
- if(!bakaOk)jobs.push(ensureMangaBaka(m).then(async ok=>{
-   bakaOk=ok;
-   if(!ok&&!closed){ // un reintento con calma: la ráfaga de la búsqueda
-    await sleep(3000); // puede haber chocado con el límite de MangaBaka
-    if(!closed){bakaOk=await ensureMangaBaka(m).catch(()=>false);}
-   }
-  }).catch(()=>{}).finally(()=>{bakaDone=true;render();}));
- else bakaDone=true;
- if(!booksDone)jobs.push(bookEditions(m.title,(b,done,ok)=>{books=b;if(done){booksDone=true;booksOk=ok!==false;}render();}).catch(()=>{booksDone=true;booksOk=false;render();}));
+ // Siempre: índice empaquetado al instante + MangaBaka en vivo si llega.
+ jobs.push(ensureMangaBaka(m).then(ok=>{bakaOk=ok;})
+  .catch(()=>{}).finally(()=>{bakaDone=true;render();}));
+ if(!booksDone)jobs.push(bookEditions(m.title,m.origin,(b,done,ok)=>{books=b;if(done){booksDone=true;booksOk=ok!==false;}render();}).catch(()=>{booksDone=true;booksOk=false;render();}));
  render();
  await Promise.allSettled(jobs);
 }
@@ -625,34 +699,82 @@ async function fetchMangaDexCovers(id){
 }
 async function buildVolumeData(m,edition,books){
  const covers={},candidates={},kind={},meta={};
- // 1) libros de ESTA edición (editorial+idioma+formato): portada exacta
- const exactBooks=booksForEdition(books,edition);
- for(const b of exactBooks){const p=C.parseBookVolume(b.title,b.subtitle);if(!p.volumeNumber)continue;
-  const list=coverList(b.coverCandidates,b.cover);
-  if(list.length&&!candidates[p.volumeNumber]){
-   candidates[p.volumeNumber]=list;covers[p.volumeNumber]=list[0];kind[p.volumeNumber]='edition';}
-  if(!meta[p.volumeNumber])meta[p.volumeNumber]={title:b.title,isbn:b.isbn||'',publisher:b.publisher||'',year:b.year||null,source:b.source};}
- // 2) MangaDex: portadas de los tomos originales que reúne (respaldo visible,
- // etiquetado en la ficha; nunca rejilla vacía)
- let mdCovers={};
- try{const id=await mangaDexIdFor(m);if(id){mdCovers=await fetchMangaDexCovers(id);
-  m.sourceIds={...(m.sourceIds||{}),mangadex:id};}}catch(e){}
  const per=edition.volumesPerBook||1;
- // Total SOLO de esta edición: cifra de la edición, o tomos exactos
- // localizados de su editorial. Nunca el máximo de libros de otra edición.
+ // 1) Libros exactos de ESTA edición y número: portada exacta.
+ const exactBooks=booksForEdition(books,edition,m.title);
+ for(const b of exactBooks){const n=C.exactVolumeBook(b,m.title,edition);if(!n)continue;
+  if(b.cover&&!candidates[n]){
+   candidates[n]=[b.cover];covers[n]=b.cover;kind[n]='edition';}
+  if(!meta[n]||!meta[n].isbn)meta[n]={title:b.title,isbn:b.isbn||'',
+   publisher:edition.publisher,year:b.year||null,source:b.source};}
+ // 2) Obras agregadas de Open Library («ONE PIECE 103» con 7 editoriales):
+ // su cover_i es de otra edición, pero editions.json trae la edición de
+ // cada editorial con su portada e ISBN. Se valida editorial+idioma.
+ const langCode={es:'spa','es-la':'spa',ca:'cat',en:'eng',ja:'jpn',ko:'kor',
+  zh:'chi',fr:'fre',de:'ger',pt:'por','pt-br':'por',it:'ita',tr:'tur'}
+  [String(edition.language||'').toLowerCase()];
+ const wantPub=C.normalizeTitle((C.canonicalPublisher(edition.publisher)||{}).name||edition.publisher||'');
+ const works=new Map();
+ for(const b of books||[]){
+  if(!b.key||candidates[C.parseBookVolume(b.title,b.subtitle).volumeNumber])continue;
+  const p=C.parseBookVolume(b.title,b.subtitle);
+  if(!p.volumeNumber)continue;
+  const sameFormat=edition.editionKey==='standard'?!p.edition:
+   (p.edition&&(p.edition.key===edition.editionKey||
+    (['deluxe','3in1'].includes(p.edition.key)&&['deluxe','3in1'].includes(edition.editionKey))));
+  if(!sameFormat)continue;
+  const tokens=C.normalizeTitle(b.title).split(' ').filter(Boolean);
+  const seriesTokens=C.normalizeTitle(m.title).split(' ').filter(Boolean);
+  if(seriesTokens.some((t,i)=>tokens[i]!==t))continue;
+  const rest=tokens.slice(seriesTokens.length);
+  if(rest.some(t=>!/^\d+$/.test(t)&&!['n','no','num','vol','volume','tomo','3','en','in','1','omnibus','deluxe','integral','jump','remix','kanzenban','edition','edicion'].includes(t)))continue;
+  const pubs=(b.publishers||[]).map(pub=>{
+   const c=C.canonicalPublisher(pub);return C.normalizeTitle(c?c.name:pub);});
+  if(wantPub&&!pubs.includes(wantPub))continue;
+  const langs=(b.languages||[]).map(x=>String(x).toLowerCase());
+  if(langCode&&langs.length&&!langs.includes(langCode)&&
+     !langs.includes(String(edition.language).toLowerCase()))continue;
+  if(!works.has(p.volumeNumber))works.set(p.volumeNumber,b.key);
+ }
+ const workNums=[...works.keys()].slice(0,140);
+ for(let i=0;i<workNums.length;i+=8){
+  await Promise.allSettled(workNums.slice(i,i+8).map(async n=>{
+   const d=await fetchJson('https://openlibrary.org'+works.get(n)+'/editions.json?limit=100',{},8000);
+   const entry=(d.entries||[]).find(e=>{
+    if(!e.covers||!e.covers.length)return false;
+    const pubs=(e.publishers||[]).map(pub=>{
+     const c=C.canonicalPublisher(pub);return C.normalizeTitle(c?c.name:pub);});
+    if(wantPub&&!pubs.includes(wantPub))return false;
+    const langs=(e.languages||[]).map(l=>String(l.key||'').split('/').pop());
+    if(langCode&&langs.length&&!langs.includes(langCode))return false;
+    const isbn=(e.isbn_13||[])[0]||'';
+    if(['es','es-la','ca'].includes(String(edition.language).toLowerCase())&&
+       isbn&&!/^(97884|97913)/.test(isbn))return false;
+    const en=C.parseBookVolume(e.title,'').volumeNumber;
+    if(en&&en!==n)return false;
+    return true;});
+   if(entry){
+    const url='https://covers.openlibrary.org/b/id/'+entry.covers[0]+'-M.jpg';
+    candidates[n]=[url];covers[n]=url;kind[n]='edition';
+    meta[n]={title:entry.title||'',isbn:(entry.isbn_13||[])[0]||'',
+     publisher:edition.publisher,
+     year:entry.publish_date?Number(String(entry.publish_date).slice(-4))||null:null,
+     source:'openlibrary'};
+   }
+  }));
+ }
+ // Total SOLO de esta edición: cifra de la edición o tomos exactos
+ // localizados. Nunca el máximo de libros de otra edición.
  let total=edition.totalVolumes||0;
  if(!total&&edition.editionKey==='standard'&&m.totalVolumes)total=m.totalVolumes;
- if(!total&&exactBooks.length)total=Math.max(...exactBooks.map(b=>C.parseBookVolume(b.title,b.subtitle).volumeNumber||0));
- if(!total&&per===1&&Object.keys(mdCovers).length)total=Math.max(...Object.keys(mdCovers).map(Number));
- const editionCoverCandidates=editionCoverFromBooks(books,edition);
+ if(!total&&exactBooks.length)total=Math.max(...exactBooks.map(b=>C.exactVolumeBook(b,m.title,edition)||0));
+ const editionCoverCandidates=candidates[1]&&kind[1]==='edition'?candidates[1]
+  :editionCoverFromBooks(books,edition,m.title);
  for(let n=1;n<=total;n++){
-  const contained=(n-1)*per+1;
   if(!candidates[n]){
-   if(mdCovers[contained]){candidates[n]=coverList(mdCovers[contained],m.cover,m.coverCandidates);
-    covers[n]=mdCovers[contained];kind[n]=per>1?'contained':'edition';}
-   else if(editionCoverCandidates.length){candidates[n]=editionCoverCandidates;
-    covers[n]=editionCoverCandidates[0];kind[n]='edition-nearest';}
-   else{candidates[n]=coverList(m.cover,m.coverCandidates);covers[n]=m.cover||'';kind[n]='series';}
+   // Sin portada exacta localizada: ficha numerada, nunca una equivocada.
+   candidates[n]=[volumePlaceholder(m.title,edition.name,n)];
+   covers[n]=candidates[n][0];kind[n]='none';
   }
   if(!meta[n])meta[n]={};
   if(per>1)meta[n].contains=`Tomos ${containedRange(n,per)}`;
@@ -687,9 +809,13 @@ function needsRepair(s){
  if(!s||s.source==='manual')return false;
  if(!s.totalVolumes)return true;
  if(C.editionKeyOf(s)!=='standard'&&!s.editionCover)return true;
- // tomos sin ninguna portada candidata guardada
- for(let n=1;n<=Math.min(s.totalVolumes||0,3);n++)
-  if(!s.volumeCoverCandidates?.[n]?.length&&!s.volumeCovers?.[n])return true;
+ // Portadas viejas no exactas (genérica, tomo reunido, más cercana):
+ // se reparan solas al abrir con el criterio estricto de v2.11.
+ for(let n=1;n<=(s.totalVolumes||0);n++){
+  const k=s.volumeCoverKind?.[n];
+  if(k&&k!=='edition'&&k!=='none')return true;
+  if(n<=3&&!s.volumeCoverCandidates?.[n]?.length&&!s.volumeCovers?.[n])return true;
+ }
  return false;
 }
 async function refreshSeries(s,manual){
@@ -700,21 +826,15 @@ async function refreshSeries(s,manual){
   await ensureMangaBaka(probe);
   s.sourceIds={...(s.sourceIds||{}),...(probe.sourceIds||{})};
   let sourceTotal=0;
-  if(s.sourceIds?.mangabaka){
-   const d=await fetchJson('https://api.mangabaka.org/v2/series/'+s.sourceIds.mangabaka);
-   const data=d.data||{};
-   const eds=C.parsePublisherEditions(data.publishers||[]);
+  { // editoriales del índice empaquetado o de MangaBaka en vivo
+   const eds=C.parsePublisherEditions(probe.publishers||[]);
    const format=(eds.find(e=>e.editionKey===C.editionKeyOf(s))||{}).format;
    const match=eds.find(e=>C.normalizeTitle(e.publisher)===C.normalizeTitle(s.publisher)&&
      e.editionKey===C.editionKeyOf(s)&&(!s.editionLanguage||!e.language||e.language===s.editionLanguage))
     ||eds.find(e=>C.normalizeTitle(e.publisher)===C.normalizeTitle(s.publisher)&&e.editionKey===C.editionKeyOf(s))
     ||eds.find(e=>e.name===s.editionName);
    if(match?.totalVolumes)sourceTotal=match.totalVolumes;
-   else if(C.editionKeyOf(s)==='standard'&&parseInt(data.final_volume))sourceTotal=parseInt(data.final_volume);
-   const bc=bakaCovers(data.cover);
-   if(bc.length){s.coverCandidates=coverList(bc,s.coverCandidates);
-    if(C.editionKeyOf(s)==='standard'&&(!s.cover||/cdn\.mangabaka\.org/.test(s.cover)))s.cover=bc[0];changed=true;}
-   if(data.description&&!s.synopsis)s.synopsis=data.description.replace(/<[^>]+>/g,'');
+   else if(C.editionKeyOf(s)==='standard'&&probe.totalVolumes)sourceTotal=probe.totalVolumes;
   }
   if(sourceTotal){
    const reconciled=C.reconcileTotal(s.totalVolumes,sourceTotal,s.volumes);
@@ -723,19 +843,19 @@ async function refreshSeries(s,manual){
   // 2) Libros de la edición + MangaDex: portadas por tomo con cadena
   const edition={name:s.editionName,publisher:s.publisher,language:s.editionLanguage,
    editionKey:C.editionKeyOf(s),volumesPerBook:s.volumesPerBook||1,totalVolumes:s.totalVolumes||0};
-  let books=[];try{books=await bookEditions(s.title);}catch(e){}
+  let books=[];try{books=await bookEditions(s.title,s.origin);}catch(e){}
   const vd=await buildVolumeData({...s,sourceIds:s.sourceIds},edition,books);
   if(!s.totalVolumes&&vd.total){s.totalVolumes=vd.total;C.ensureVolumes(s);changed=true;}
   if(vd.editionCover&&s.editionCover!==vd.editionCover){
    s.editionCover=vd.editionCover;s.editionCoverCandidates=vd.editionCoverCandidates;changed=true;}
   s.volumeCovers=s.volumeCovers||{};s.volumeCoverCandidates=s.volumeCoverCandidates||{};s.volumeCoverKind=s.volumeCoverKind||{};
   for(let n=1;n<=(s.totalVolumes||0);n++){
-   const newKind=vd.kind[n],oldKind=s.volumeCoverKind[n];
-   const better=newKind==='edition'&&oldKind!=='edition';
-   if(vd.candidates[n]?.length&&(better||!s.volumeCoverCandidates[n]?.length||
-      s.volumeCovers[n]===s.cover||!s.volumeCovers[n])){
+   // Criterio estricto: la portada guardada se sustituye por la exacta
+   // o por la ficha numerada; ninguna equivocada sobrevive al refresco.
+   if(vd.candidates[n]?.length){
+    if(s.volumeCovers[n]!==vd.covers[n]||s.volumeCoverKind[n]!==vd.kind[n])changed=true;
     s.volumeCoverCandidates[n]=vd.candidates[n];s.volumeCovers[n]=vd.covers[n];
-    s.volumeCoverKind[n]=newKind;changed=true;}
+    s.volumeCoverKind[n]=vd.kind[n];}
    if(vd.meta[n]&&Object.keys(vd.meta[n]).length)s.volumeMeta={...(s.volumeMeta||{}),[n]:{...(s.volumeMeta?.[n]||{}),...vd.meta[n]}};
   }
  }catch(e){if(manual)toast('No se pudo actualizar ahora');}
@@ -854,8 +974,8 @@ function openVolume(s,n,setVol){
  openModal(`<div class="vol-detail">${imgTag(volumeCandidates(s,n),"Portada del tomo "+n)}
  <div><h2 style="margin:0">${esc(s.title)}</h2><p><b>Tomo ${n}</b>${s.editionName?' · '+esc(s.editionName):''}</p>
  ${meta.contains?`<p>Reúne los ${esc(meta.contains.toLowerCase())} de la edición normal.</p>`:''}
- ${coverKind==='contained'?'<p class="muted">Portada mostrada: la del primer tomo original que reúne este libro, porque la exacta de esta edición no está en las fuentes.</p>':''}
- ${coverKind==='edition-nearest'?'<p class="muted">Portada mostrada: la más cercana localizada de esta misma edición.</p>':''}
+ ${coverKind==='edition'?'<p class="muted">Portada exacta de esta edición y este número, localizada en catálogos de libros.</p>':''}
+ ${coverKind==='none'?'<p class="muted">No se ha localizado la portada exacta de esta edición y número en los catálogos; se muestra la ficha numerada en vez de la portada de otra edición.</p>':''}
  ${meta.title?`<p class="muted">${esc(meta.title)}</p>`:''}
  ${meta.publisher?`<p>Editorial: ${esc(meta.publisher)}</p>`:''}
  ${meta.year?`<p>Año: ${esc(meta.year)}</p>`:''}

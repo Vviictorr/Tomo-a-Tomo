@@ -73,3 +73,22 @@ Marca visible: **Tomo a Tomo v2.8 · 13 dic 2026** (en Ajustes). Caché SW: `tom
   por defecto). Las sinopsis se traducen con MyMemory y caché local, con el original
   desplegable; los títulos nunca se traducen. Sin Google Translate.
 - Iconos SVG originales en toda la interfaz; sin emojis de interfaz.
+
+## Ronda v2.11: índice de ediciones en la propia web y portadas exactas
+
+- `mangabaka.org` y `api.mangabaka.org` son inalcanzables desde la red de
+  Víctor (ni wifi ni datos móviles, Brave y Chrome), así que la app ya no
+  depende de ese dominio. En `data/` va una copia filtrada del volcado
+  diario de MangaBaka (13 dic 2026): **todas** las series (309.465), solo
+  título, total de tomos, estado y editoriales con idioma y nota, en
+  128+128 fragmentos JSON (48,2 MB en el repo; la app descarga solo los
+  dos fragmentos que necesita, ~150 KB comprimidos por consulta).
+- Datos de editoriales: **MangaBaka y sus proveedores, licencia
+  CC BY-NC-SA 4.0** (uso personal/no comercial, con atribución visible en
+  Ajustes). Procedencia: https://mangabaka.org/developers/dumps
+- Sin portadas de `cdn.mangabaka.org` (tampoco llega). La portada de cada
+  tomo solo se muestra si es exacta de esa edición y número según
+  catálogos de libros (Open Library, incluida la expansión por ediciones
+  de cada obra); si no se localiza, ficha numerada, nunca otra portada.
+- Regenerar el índice: `generar-indice.py` (en el arnés de pruebas) con
+  el `series.sqlite` del volcado nuevo y su fecha.
