@@ -506,3 +506,5 @@ un fragmento de ~2 KB). El resto sigue por el método runtime de Open
 Library. Límite real: Ivrea — ISBN conocido pero Casa del Libro/Open
 Library no sirven muchas de sus portadas (Dandadan 21/22 exactas, 0
 imágenes), así que sale ficha numerada antes que una equivocada.
+
+Reintento de publicación v2.15 (2026-12-13): el despliegue de GitHub Pages falló por timeout transitorio; este commit lo relanza sin cambiar la app.
