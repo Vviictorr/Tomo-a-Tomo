@@ -1,116 +1,84 @@
 <!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tomo a Tomo — Tu colección de manga</title>
-<meta name="theme-color" content="#16121f">
-<link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css">
-</head>
-<body>
-<header class="top">
-  <div class="logo">📚</div>
-  <div><h1>Tomo a Tomo</h1><p>Manga · Manhwa · Manhua</p></div>
-  <button id="installBtn" class="ghost hidden">Instalar app</button>
-</header>
-
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tomo a Tomo — Tu colección de manga</title><meta name="theme-color" content="#16121f">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css"></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V5a1 1 0 0 1 1-1h3v16H5a1 1 0 0 1-1 0Z"/><path d="M8 20V4h4v16"/><path d="m14.5 5.2 3.8-1 3.4 13.4a1 1 0 0 1-.7 1.2l-2.9.8Z"/><path d="M3 20h18"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-8M21 20H3"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9Z"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h13a1 1 0 0 1 1 1v17H6a1 1 0 0 1-1-1Z"/><path d="M5 17a1 1 0 0 1 1-1h13M9 7h6"/></symbol>
+<symbol id="i-bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21Z"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 5H4a3 3 0 0 0 3.2 4M17 5h3a3 3 0 0 1-3.2 4M12 14v4M8.5 21h7M10 18h4l.7 3H9.3Z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M4 20h16"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.6 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.6-4-9s1.3-6.4 4-9Z"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 21c-4 0-7-2.8-7-7 0-3 2-5 3.5-7C9.8 5.4 10.5 3.8 10.6 2c2.4 1.8 4 4.2 4.4 7 .8-.7 1.4-1.6 1.8-2.7 1.4 1.9 2.2 4.2 2.2 6.7 0 4.7-3 8-7 8Z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2.5l2.2 11h10.6l2-8H6.2"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20.5S3.5 15.4 3.5 9.6A4.6 4.6 0 0 1 12 6a4.6 4.6 0 0 1 8.5 3.6c0 5.8-8.5 10.9-8.5 10.9Z"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 4.5 5 5L8 21H3v-5Z"/><path d="m12.5 6.5 5 5"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+</defs></svg>
+<header class="top"><img class="logo-img" src="icon.svg" alt="">
+<div><h1>Tomo a Tomo</h1><p>Manga · Manhwa · Manhua</p></div>
+<button id="installBtn" class="ghost hidden">Instalar app</button></header>
 <main>
-  <section id="view-library" class="view">
-    <div class="toolbar">
-      <input id="libSearch" type="search" placeholder="Buscar en tu estantería…">
-      <select id="libFilter">
-        <option value="all">Todo</option><option value="JP">Manga 🇯🇵</option>
-        <option value="KR">Manhwa 🇰🇷</option><option value="CN">Manhua 🇨🇳</option>
-        <option value="wishlist">Deseos ⭐</option><option value="incomplete">Me faltan tomos</option>
-        <option value="unread">Tengo sin leer</option><option value="complete">Completas 🏆</option>
-      </select>
-      <select id="libSort">
-        <option value="recent">Recientes</option><option value="title">Nombre</option>
-        <option value="progress">Progreso</option><option value="owned">Más tomos</option>
-      </select>
-    </div>
-    <div id="libraryGrid" class="grid"></div>
-    <div id="libraryEmpty" class="empty hidden">
-      <div class="big">🗄️</div><h2>Tu estantería está vacía</h2>
-      <p>Busca tu primera serie y empieza a marcar tomos.</p>
-      <button class="primary" data-goto="search">Buscar una serie</button>
-    </div>
-  </section>
-
-  <section id="view-search" class="view hidden">
-    <form id="searchForm" class="searchbox">
-      <input id="searchInput" type="search" placeholder="One Piece, Solo Leveling, Martial Peak…" autocomplete="off">
-      <button class="primary" type="submit">Buscar</button>
-    </form>
-    <div class="chips" id="originChips">
-      <button data-origin="" class="chip active">Todos</button>
-      <button data-origin="JP" class="chip">Manga 🇯🇵</button>
-      <button data-origin="KR" class="chip">Manhwa 🇰🇷</button>
-      <button data-origin="CN" class="chip">Manhua 🇨🇳</button>
-    </div>
-    <p id="searchStatus" class="muted"></p>
-    <div id="searchResults" class="results"></div>
-    <details class="manual">
-      <summary>¿No aparece? Añádela a mano</summary>
-      <form id="manualForm">
-        <input name="title" required placeholder="Título de la serie">
-        <div class="row">
-          <select name="origin"><option value="JP">Manga 🇯🇵</option><option value="KR">Manhwa 🇰🇷</option><option value="CN">Manhua 🇨🇳</option></select>
-          <input name="totalVolumes" type="number" min="0" max="2000" placeholder="Nº de tomos">
-        </div>
-        <input name="cover" type="url" placeholder="URL de la portada (opcional)">
-        <textarea name="synopsis" rows="3" placeholder="Sinopsis (opcional)"></textarea>
-        <button class="primary" type="submit">Añadir a mi estantería</button>
-      </form>
-    </details>
-  </section>
-
-  <section id="view-summary" class="view hidden">
-    <h2 class="section-title">Resumen de tu colección</h2>
-    <div id="summaryCards" class="cards"></div>
-    <div id="summaryOrigins"></div>
-    <h3>Últimas lecturas</h3>
-    <div id="lastRead" class="results"></div>
-    <h3>Te falta el siguiente…</h3>
-    <div id="shoppingList" class="results"></div>
-  </section>
-
-  <section id="view-settings" class="view hidden">
-    <h2 class="section-title">Ajustes y copia de seguridad</h2>
-    <div class="panel">
-      <p>Tu colección se guarda en este dispositivo. Exporta una copia de vez en cuando para no perderla.</p>
-      <div class="row">
-        <button id="exportBtn" class="primary">Exportar copia JSON</button>
-        <label class="primary filelabel">Importar copia<input id="importFile" type="file" accept="application/json,.json" hidden></label>
-      </div>
-      <p id="backupStatus" class="muted"></p>
-    </div>
-    <div class="panel">
-      <h3>Cómo funciona</h3>
-      <p>Toca un tomo para cambiar su estado: <span class="badge st0">sin marcar</span> →
-      <span class="badge st1">obtenido</span> → <span class="badge st2">obtenido y leído</span>.</p>
-      <p>Catálogo: AniList, con apoyo de Jikan (MyAnimeList) y MangaDex. El número de tomos publicados puede venir incompleto en series en curso: ajústalo en la ficha.</p>
-    </div>
-    <p class="version">Tomo a Tomo v1 · 13 dic 2026</p>
-  </section>
-</main>
-
-<div id="detail" class="detail hidden" role="dialog" aria-modal="true">
-  <button id="detailClose" class="close">✕</button>
-  <div id="detailBody"></div>
+<section id="view-library" class="view">
+<div id="continueBox"></div>
+<div class="toolbar"><input id="libSearch" type="search" placeholder="Buscar en tu estantería…">
+<select id="libFilter"><option value="all">Todo</option><option value="JP">Manga (JP)</option><option value="KR">Manhwa (KR)</option><option value="CN">Manhua (CN)</option><option value="wishlist">Deseos</option><option value="incomplete">Me faltan tomos</option><option value="unread">Tengo sin leer</option><option value="complete">Completas</option></select>
+<select id="libSort"><option value="recent">Recientes</option><option value="title">Nombre</option><option value="progress">Progreso</option><option value="owned">Más tomos</option></select></div>
+<div id="libraryGrid" class="grid"></div>
+<div id="libraryEmpty" class="empty hidden"><svg class="empty-icon"><use href="#i-library"/></svg><h2>Tu estantería está vacía</h2><p>Busca tu primera serie, elige su edición y empieza a marcar tomos.</p><button class="primary" data-goto="search">Buscar una serie</button></div>
+</section>
+<section id="view-search" class="view hidden">
+<form id="searchForm" class="searchbox"><input id="searchInput" type="search" placeholder="One Piece 3 en 1, Solo Leveling, Berserk Deluxe…" autocomplete="off">
+<button class="primary" type="submit"><svg class="ic"><use href="#i-search"/></svg> Buscar</button></form>
+<div class="chips" id="originChips"><button data-origin="" class="chip active">Todos</button><button data-origin="JP" class="chip">Manga · JP</button><button data-origin="KR" class="chip">Manhwa · KR</button><button data-origin="CN" class="chip">Manhua · CN</button></div>
+<p id="searchStatus" class="muted"></p><div id="trendingBox"></div><div id="searchResults" class="results"></div>
+<details class="manual"><summary>¿No aparece en ninguna base de datos? Añádela a mano</summary>
+<form id="manualForm"><input name="title" required placeholder="Título de la serie">
+<div class="row"><select name="origin"><option value="JP">Manga (JP)</option><option value="KR">Manhwa (KR)</option><option value="CN">Manhua (CN)</option></select>
 </div>
-
+<input name="editionName" placeholder="Edición (ej. Planeta · 3 en 1)">
+<input name="cover" type="url" placeholder="URL de la portada (opcional)">
+<textarea name="synopsis" rows="3" placeholder="Sinopsis (opcional)"></textarea>
+<button class="primary" type="submit">Añadir a mi estantería</button></form></details>
+</section>
+<section id="view-summary" class="view hidden"><h2 class="section-title">Resumen de tu colección</h2>
+<div id="summaryCards" class="cards"></div><div id="summaryOrigins"></div><div id="summaryEditions"></div>
+<h3><svg class="ic"><use href="#i-clock"/></svg> Últimas lecturas</h3><div id="lastRead" class="results"></div>
+<h3><svg class="ic"><use href="#i-cart"/></svg> Te falta el siguiente…</h3><div id="shoppingList" class="results"></div></section>
+<section id="view-settings" class="view hidden"><h2 class="section-title">Ajustes</h2>
+<div class="panel"><h3><svg class="ic"><use href="#i-globe"/></svg> Idioma del contenido</h3>
+<p>Las sinopsis se traducen a este idioma. Los títulos de las series <b>nunca</b> se traducen. La traducción usa MyMemory (gratuita, con límite diario) y se guarda en caché en tu dispositivo; si se agota el límite verás la sinopsis original. Sin Google Translate.</p>
+<label>Idioma de las sinopsis<select id="contentLang"><option value="es">Español</option><option value="ca">Català</option><option value="en">English (original, sin traducir)</option><option value="pt">Português</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option></select></label></div>
+<div class="panel"><h3>Copia de seguridad</h3><p>Tu colección se guarda en este dispositivo. Exporta una copia de vez en cuando para no perderla.</p>
+<div class="row"><button id="exportBtn" class="primary"><svg class="ic"><use href="#i-download"/></svg> Exportar copia JSON</button>
+<label class="primary filelabel"><svg class="ic"><use href="#i-upload"/></svg> Importar copia<input id="importFile" type="file" accept="application/json,.json" hidden></label></div>
+<p id="backupStatus" class="muted"></p></div>
+<div class="panel"><h3>Fuentes del catálogo</h3><p>MangaBaka (ediciones por editorial e idioma), AniList, Jikan (MyAnimeList), MangaDex (portadas por tomo), Kitsu y Open Library (libros y portadas por ISBN). Google Books ahora exige clave gratuita propia: si creas una, pégala aquí y se sumará como fuente de ediciones.</p>
+<label>Clave de Google Books (opcional)<input id="googleKey" type="password" placeholder="Sin clave: se usan las demás fuentes"></label></div>
+<div class="panel"><h3>Cómo funciona</h3><p>Toca un tomo para cambiar su estado: <span class="badge st0">sin marcar</span> → <span class="badge st1">obtenido</span> → <span class="badge st2">obtenido y leído</span>. El botón de información de cada tomo abre su ficha con portada, ISBN y estado.</p></div>
+<p class="version">Tomo a Tomo v2.1 · 13 dic 2026</p></section>
+</main>
+<div id="detail" class="detail hidden" role="dialog" aria-modal="true"><button id="detailClose" class="close" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button><div id="detailBody"></div></div>
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-card"><button id="modalClose" class="close" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button><div id="modalBody"></div></div></div>
 <nav class="bottom">
-  <button data-view="library" class="active">🗄️<span>Estantería</span></button>
-  <button data-view="search">🔍<span>Buscar</span></button>
-  <button data-view="summary">📊<span>Resumen</span></button>
-  <button data-view="settings">⚙️<span>Ajustes</span></button>
-</nav>
-
+<button data-view="library" class="active"><svg class="navic"><use href="#i-library"/></svg><span>Estantería</span></button>
+<button data-view="search"><svg class="navic"><use href="#i-search"/></svg><span>Buscar</span></button>
+<button data-view="summary"><svg class="navic"><use href="#i-chart"/></svg><span>Resumen</span></button>
+<button data-view="settings"><svg class="navic"><use href="#i-gear"/></svg><span>Ajustes</span></button></nav>
 <div id="toast" class="toast hidden"></div>
-<script src="core.js"></script>
-<script src="app.js"></script>
-</body>
-</html>
+<script src="core.js"></script><script src="app.js"></script></body></html>

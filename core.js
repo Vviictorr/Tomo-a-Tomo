@@ -29,6 +29,36 @@
       pctOwned: total ? Math.round(owned / total * 100) : 0, pctRead: total ? Math.round(read / total * 100) : 0,
       complete: total > 0 && owned === total, finishedReading: total > 0 && read === total };
   }
+  var PRICE_KINDS = ['', 'oferta', 'segunda-mano'];
+  function cleanPrice(v) { var n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; }
+  function cleanKind(k) { return PRICE_KINDS.indexOf(k) >= 0 ? k : ''; }
+  function volumePriceInfo(series, n) {
+    var custom = series && series.volumePrices && typeof series.volumePrices === 'object'
+      ? series.volumePrices[n] : null;
+    if (custom && typeof custom === 'object' && cleanPrice(custom.price) > 0) {
+      return { price: cleanPrice(custom.price), kind: cleanKind(custom.kind), custom: true };
+    }
+    return { price: cleanPrice(series && series.pricePerVolume), kind: '', custom: false };
+  }
+  function seriesSpent(series) {
+    ensureVolumes(series);
+    var spent = 0, saved = 0, deals = 0, secondHand = 0;
+    var habitual = cleanPrice(series.pricePerVolume);
+    function add(info) {
+      spent += info.price;
+      if (info.kind === 'oferta') deals++;
+      if (info.kind === 'segunda-mano') secondHand++;
+      if (info.custom && habitual > info.price) saved += habitual - info.price;
+    }
+    series.volumes.forEach(function (v, i) { if (v >= 1) add(volumePriceInfo(series, i + 1)); });
+    (series.extras || []).forEach(function (e) {
+      if (e.state >= 1) add(cleanPrice(e.price) > 0
+        ? { price: cleanPrice(e.price), kind: cleanKind(e.kind), custom: true }
+        : { price: habitual, kind: '', custom: false });
+    });
+    return { spent: Math.round(spent * 100) / 100, saved: Math.round(saved * 100) / 100,
+      deals: deals, secondHand: secondHand };
+  }
   function nextMissing(series) {
     ensureVolumes(series);
     for (var i = 0; i < series.volumes.length; i++) if (series.volumes[i] === 0) return i + 1;
@@ -41,17 +71,24 @@
   }
   function summary(list) {
     var s = { series: 0, wishlist: 0, total: 0, owned: 0, read: 0, pending: 0, unreadOwned: 0,
-      completeSeries: 0, spent: 0, byOrigin: {}, lastRead: [] };
+      completeSeries: 0, spent: 0, saved: 0, deals: 0, secondHand: 0, byOrigin: {}, byEdition: {}, readThisMonth: 0, lastRead: [] };
     (list || []).forEach(function (series) {
       if (series.wishlist) { s.wishlist++; return; }
       s.series++;
       var st = seriesStats(series);
       s.total += st.total; s.owned += st.owned; s.read += st.read; s.pending += st.pending; s.unreadOwned += st.unreadOwned;
       if (st.complete) s.completeSeries++;
-      s.spent += (Number(series.pricePerVolume) || 0) * st.owned;
+      var money = seriesSpent(series);
+      s.spent += money.spent; s.saved += money.saved; s.deals += money.deals; s.secondHand += money.secondHand;
       var o = originLabel(series.origin);
       if (!s.byOrigin[o]) s.byOrigin[o] = { series: 0, owned: 0, read: 0, total: 0 };
       s.byOrigin[o].series++; s.byOrigin[o].owned += st.owned; s.byOrigin[o].read += st.read; s.byOrigin[o].total += st.total;
+      var ek = series.editionName || 'Edición normal';
+      if (!s.byEdition[ek]) s.byEdition[ek] = { series: 0, owned: 0, read: 0 };
+      s.byEdition[ek].series++; s.byEdition[ek].owned += st.owned; s.byEdition[ek].read += st.read;
+      var nowD = new Date();
+      (series.readLog || []).forEach(function (r) { var d = new Date(r.at);
+        if (d.getFullYear() === nowD.getFullYear() && d.getMonth() === nowD.getMonth()) s.readThisMonth++; });
       if (series.lastReadAt) s.lastRead.push({ id: series.id, title: series.title, cover: series.cover, at: series.lastReadAt });
     });
     s.pctOwned = s.total ? Math.round(s.owned / s.total * 100) : 0;
@@ -73,10 +110,27 @@
       totalVolumes: Math.max(0, Math.min(2000, Math.round(Number(raw.totalVolumes) || 0))),
       volumes: Array.isArray(raw.volumes) ? raw.volumes : [],
       extras: Array.isArray(raw.extras) ? raw.extras.filter(function (e) { return e && e.name; }).map(function (e) {
-        return { name: String(e.name).slice(0, 80), state: [0,1,2].indexOf(e.state) >= 0 ? e.state : 0 };
+        return { name: String(e.name).slice(0, 80), state: [0,1,2].indexOf(e.state) >= 0 ? e.state : 0,
+          price: cleanPrice(e.price), kind: cleanKind(e.kind) };
       }) : [],
       wishlist: !!raw.wishlist, note: raw.note || '', rating: Math.max(0, Math.min(5, Number(raw.rating) || 0)),
-      pricePerVolume: Math.max(0, Number(raw.pricePerVolume) || 0),
+      pricePerVolume: cleanPrice(raw.pricePerVolume),
+      volumePrices: (function () { var out = {};
+        if (raw.volumePrices && typeof raw.volumePrices === 'object') {
+          Object.keys(raw.volumePrices).forEach(function (k) {
+            var n = Math.round(Number(k)), v = raw.volumePrices[k];
+            if (n >= 1 && n <= 2000 && v && typeof v === 'object' && cleanPrice(v.price) > 0) {
+              out[n] = { price: cleanPrice(v.price), kind: cleanKind(v.kind) };
+            }
+          });
+        }
+        return out; })(),
+      editionName: raw.editionName || '', publisher: raw.publisher || '', editionLanguage: raw.editionLanguage || '',
+      volumesPerBook: Math.max(1, Math.min(10, Number(raw.volumesPerBook) || 1)),
+      volumeCovers: (raw.volumeCovers && typeof raw.volumeCovers === 'object') ? raw.volumeCovers : {},
+      volumeMeta: (raw.volumeMeta && typeof raw.volumeMeta === 'object') ? raw.volumeMeta : {},
+      sourceIds: (raw.sourceIds && typeof raw.sourceIds === 'object') ? raw.sourceIds : {},
+      readLog: Array.isArray(raw.readLog) ? raw.readLog.slice(-500) : [], lastRefreshAt: raw.lastRefreshAt || null,
       addedAt: raw.addedAt || Date.now(), lastReadAt: raw.lastReadAt || null, updatedAt: raw.updatedAt || Date.now()
     };
     return ensureVolumes(s);
@@ -87,9 +141,79 @@
     var out = list.map(sanitizeSeries).filter(Boolean);
     return { valid: out.length > 0 || list.length === 0, series: out };
   }
+
+  function normalizeTitle(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/[^a-z0-9]+/g,' ').trim();}
+  var EDITION_PATTERNS=[
+    {key:'3in1',label:'3 en 1',perBook:3,re:/\b(3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1|three[ -]in[ -]one|omnibus)\b/i},
+    {key:'deluxe',label:'Deluxe',perBook:3,re:/\b(deluxe|hardcover|tapa dura)\b/i},
+    {key:'kanzenban',label:'Kanzenban',perBook:2,re:/\b(kanzenban|perfect edition|edicion perfecta|ultimate edition)\b/i},
+    {key:'boxset',label:'Cofre / Box set',perBook:1,re:/\b(box ?set|cofre|estuche)\b/i},
+    {key:'wideban',label:'Wideban / Aizoban',perBook:2,re:/\b(wideban|aizoban|bunkoban)\b/i}];
+  function detectEdition(text){var t=String(text||'');
+    for(var i=0;i<EDITION_PATTERNS.length;i++) if(EDITION_PATTERNS[i].re.test(t)) return EDITION_PATTERNS[i];
+    return null;}
+  function stripEditionWords(q){return String(q||'')
+    .replace(/\b(3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1|three[ -]in[ -]one|omnibus|deluxe|kanzenban|perfect edition|edici[oó]n perfecta|ultimate edition|box ?set|cofre|wideban|aizoban|bunkoban|edici[oó]n|edition)\b/gi,' ')
+    .replace(/\s+/g,' ').trim();}
+  // MangaBaka publishers: [{name,language,note:"114 Volumes; Ongoing | 15 Volumes (3 en 1); Ongoing"}]
+  function parsePublisherEditions(publishers){
+    var out=[];
+    (publishers||[]).forEach(function(pub){
+      if(!pub||!pub.name) return;
+      var note=String(pub.note||'');
+      var segments=note.split('|').map(function(x){return x.trim();}).filter(Boolean);
+      if(!segments.length) segments=[''];
+      segments.forEach(function(seg){
+        var plus=seg.match(/(\d+)\s*\+\s*(\d+)\s*(?:volumes?|tomos)/i);
+        var m=seg.match(/(\d+)\s*\+?\s*(?:volumes?|vol[uú]menes|tomos|issues?|omnibuses|omnibus)?/i);
+        var count=plus?parseInt(plus[1],10)+parseInt(plus[2],10):(m?parseInt(m[1],10):0);
+        if(/chapters|cap[ií]tulos/i.test(seg) && !/volumes?|tomos|omnibus/i.test(seg)) count=0;
+        if(count>2000) count=0;
+        var ed=detectEdition(seg+' '+pub.name);
+        var format=ed?ed.label:(/tankoubon|tankobon/i.test(seg)?'Tankōbon':'Edición normal');
+        // skip pure chapter/digital notes with no volume count and no format
+        if(!count && !ed && /chapters|digital|defunct|cancel/i.test(seg)) return;
+        out.push({name:pub.name+' · '+format,publisher:pub.name,language:pub.language||'',
+          format:format,editionKey:ed?ed.key:'standard',volumesPerBook:ed?ed.perBook:1,
+          totalVolumes:count,note:seg,source:'mangabaka'});
+      });
+    });
+    // dedupe same publisher+format+language keeping max count
+    var map={};
+    out.forEach(function(e){var k=normalizeTitle(e.publisher)+'|'+e.format+'|'+e.language;
+      if(!map[k]||e.totalVolumes>map[k].totalVolumes) map[k]=e;});
+    return Object.keys(map).map(function(k){return map[k];});
+  }
+  function parseBookVolume(title,subtitle){
+    var t=String(title||'')+' '+String(subtitle||'');
+    var ed=detectEdition(t);
+    var range=t.match(/\b(?:vols?\.?|volumes?|tomos?)\s*(\d+)\s*[-–—]\s*(\d+)\b/i);
+    var num=t.match(/\b(?:vol\.?|volume|tomo|book|#)\s*(\d+)\b/i)
+      || t.match(/\b(?:omnibus|deluxe(?: edition)?|3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1(?: edition)?)\s*(?:vol\.?)?\s*(\d+)\b/i)
+      || t.match(/\s(\d{1,3})\s*$/);
+    return {edition:ed,volumeNumber:num?parseInt(num[1],10):null,
+      containsFrom:range?parseInt(range[1],10):null,containsTo:range?parseInt(range[2],10):null};
+  }
+  function chunkText(text,max){
+    max=max||450; var parts=[],rest=String(text||'').trim();
+    while(rest.length>max){var cut=rest.lastIndexOf('. ',max);
+      if(cut<max*0.4) cut=rest.lastIndexOf(' ',max);
+      if(cut<1) cut=max;
+      parts.push(rest.slice(0,cut+1).trim()); rest=rest.slice(cut+1).trim();}
+    if(rest) parts.push(rest);
+    return parts;
+  }
+  function hashText(text){var h=5381,s=String(text||'');
+    for(var i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))>>>0;
+    return h.toString(36)+'-'+s.length;}
+
   var api = { ORIGINS: ORIGINS, originLabel: originLabel, cycleState: cycleState, ensureVolumes: ensureVolumes,
     applyRange: applyRange, seriesStats: seriesStats, nextMissing: nextMissing, nextUnread: nextUnread,
-    summary: summary, sanitizeSeries: sanitizeSeries, sanitizeBackup: sanitizeBackup };
+    summary: summary, volumePriceInfo: volumePriceInfo, seriesSpent: seriesSpent, sanitizeSeries: sanitizeSeries, sanitizeBackup: sanitizeBackup,
+    normalizeTitle: normalizeTitle, detectEdition: detectEdition, stripEditionWords: stripEditionWords,
+    parsePublisherEditions: parsePublisherEditions, parseBookVolume: parseBookVolume,
+    chunkText: chunkText, hashText: hashText, EDITION_PATTERNS: EDITION_PATTERNS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.TomoCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

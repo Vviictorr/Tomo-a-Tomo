@@ -16,7 +16,7 @@ Instalable en el móvil, funciona sin conexión (el catálogo necesita internet)
   tomos especiales/extras, total de tomos ajustable a mano y precio por tomo.
 - Estantería con buscador, filtros (origen, deseos, me faltan, sin leer, completas) y ordenación.
 - **Resumen**: series, tomos obtenidos/leídos/pendientes, % de colección, series completas,
-  inversión estimada, desglose por origen, últimas lecturas y lista de «te falta el siguiente».
+  inversión real por tomo (con precio propio si fue oferta o segunda mano), desglose por origen, últimas lecturas y lista de «te falta el siguiente».
 - Copia de seguridad JSON exportable/importable; guardado local con copia de respaldo automática.
 - Añadir series a mano si no aparecen en el catálogo.
 
@@ -54,4 +54,22 @@ reglas de solo-dueño como en el resto de apps de Víctor.
 2. Activar GitHub Pages desde `main` (raíz). La raíz ya sirve `index.html`.
 3. Opcional: Firebase para cuentas y sincronizar entre móvil y ordenador.
 
-Marca visible: **Tomo a Tomo v1 · 13 dic 2026** (en Ajustes). Caché SW: `tomo-a-tomo-v1`.
+Marca visible: **Tomo a Tomo v2.1 · 13 dic 2026** (en Ajustes). Caché SW: `tomo-a-tomo-v2-1`.
+
+
+## Ronda 2: ediciones, portadas por tomo e idioma
+
+- Al añadir una serie se elige **edición concreta** (normal, 3 en 1/omnibus, Deluxe,
+  Kanzenban…) con editorial e idioma, a partir de MangaBaka y catálogos de libros
+  (Open Library; Google Books si el usuario pega su clave gratuita, porque sin clave
+  su cuota actual es 0). Ejemplo verificado: buscar «One Piece 3 en 1» encuentra la
+  serie y ofrece Planeta Cómic 3 en 1 (15 tomos) y VIZ 3-in-1 (35 tomos).
+- Cada tomo muestra su **portada** (MangaDex por tomo, Open Library/Google Books por
+  ISBN de la edición; si falta la exacta de un omnibus, la del primer tomo que reúne).
+- El **total de tomos no se edita a mano**: sale de la edición/fuentes y se actualiza
+  solo (al abrir si pasaron 24 h, o con el botón de actualizar), avisando de tomos nuevos.
+  Si ninguna fuente sabe el total, se muestran los tomos conocidos sin inventar.
+- **Idioma del contenido**: se pregunta al primer uso y se cambia en Ajustes (español
+  por defecto). Las sinopsis se traducen con MyMemory y caché local, con el original
+  desplegable; los títulos nunca se traducen. Sin Google Translate.
+- Iconos SVG originales en toda la interfaz; sin emojis de interfaz.

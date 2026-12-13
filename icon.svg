@@ -1,1 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#2a1b4a"/><rect x="110" y="90" width="70" height="332" rx="14" fill="#ffb703"/><rect x="196" y="90" width="70" height="332" rx="14" fill="#06d6a0"/><rect x="282" y="90" width="70" height="332" rx="14" fill="#ef476f"/><rect x="368" y="120" width="56" height="302" rx="14" fill="#f4f1fa" transform="rotate(8 396 271)"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a1b4a"/><stop offset="1" stop-color="#16121f"/></linearGradient>
+<linearGradient id="amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc94d"/><stop offset="1" stop-color="#f59e0b"/></linearGradient>
+<linearGradient id="teal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2ee6b8"/><stop offset="1" stop-color="#06b98a"/></linearGradient>
+<linearGradient id="violet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9d7bff"/><stop offset="1" stop-color="#6d4bd8"/></linearGradient>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<circle cx="402" cy="104" r="86" fill="#ffb703" opacity=".14"/>
+<circle cx="92" cy="428" r="70" fill="#06d6a0" opacity=".12"/>
+<!-- tomo trasero inclinado -->
+<g transform="rotate(9 356 286)">
+<rect x="292" y="118" width="128" height="336" rx="16" fill="url(#violet)"/>
+<rect x="292" y="118" width="26" height="336" rx="13" fill="#000" opacity=".22"/>
+<rect x="336" y="152" width="62" height="10" rx="5" fill="#fff" opacity=".75"/>
+<rect x="336" y="178" width="44" height="10" rx="5" fill="#fff" opacity=".45"/>
+<circle cx="367" cy="392" r="24" fill="none" stroke="#fff" stroke-width="7" opacity=".8"/>
+</g>
+<!-- tomo principal -->
+<rect x="104" y="82" width="196" height="348" rx="20" fill="url(#amber)"/>
+<rect x="104" y="82" width="34" height="348" rx="17" fill="#000" opacity=".18"/>
+<rect x="104" y="82" width="196" height="348" rx="20" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="4"/>
+<!-- viñetas de manga en portada -->
+<rect x="162" y="122" width="104" height="118" rx="12" fill="#16121f"/>
+<path d="M176 224 L214 158 L238 196 L252 176 L266 224 Z" fill="url(#teal)"/>
+<circle cx="240" cy="146" r="13" fill="#ffb703"/>
+<rect x="162" y="258" width="104" height="12" rx="6" fill="#3a2700" opacity=".75"/>
+<rect x="162" y="284" width="74" height="12" rx="6" fill="#3a2700" opacity=".45"/>
+<!-- número de tomo -->
+<circle cx="214" cy="364" r="34" fill="#16121f"/>
+<text x="214" y="380" font-family="Arial,Helvetica,sans-serif" font-size="42" font-weight="800" fill="#ffb703" text-anchor="middle">1</text>
+<!-- marcapáginas -->
+<path d="M252 82h34v92l-17-15-17 15Z" fill="#e63946"/>
+<!-- base / estantería -->
+<rect x="76" y="430" width="360" height="20" rx="10" fill="#f4f1fa" opacity=".92"/>
+<rect x="104" y="458" width="304" height="10" rx="5" fill="#f4f1fa" opacity=".28"/>
+</svg>
