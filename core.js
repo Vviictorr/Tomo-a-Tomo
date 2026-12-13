@@ -484,10 +484,18 @@
   // edición (p. ej. 34 de VIZ en la Planeta 3 en 1, que son 15) sin perder
   // tomos marcados más allá de la cifra de la fuente.
   function reconcileTotal(current,sourceTotal,volumes){
+    var cur=Math.max(0,Math.round(Number(current)||0));
     var src=Math.max(0,Math.round(Number(sourceTotal)||0));
-    if(!src) return Math.max(0,Math.round(Number(current)||0));
+    if(!src) return cur;
     var highestMarked=0;
     (volumes||[]).forEach(function(v,i){if(v>=1)highestMarked=i+1;});
+    // Colapso implausible: una fuente que dice 1 tomo de una edición
+    // guardada con decenas es otra serie/edición mal emparejada (el
+    // Gaiden de Fairy Tail pisando a la principal: 63 -> 8 -> 4 -> 1
+    // al refrescar mientras Víctor ponía precios). Un total correcto
+    // no baja a un dato peor; la corrección legítima (34 de VIZ -> 15
+    // de Planeta 3 en 1) sigue pasando porque no colapsa.
+    if(cur>=8&&src<cur*0.25) return Math.max(cur,highestMarked);
     return Math.max(src,highestMarked);
   }
   function langMatches(bookLangs,editionLang){

@@ -626,6 +626,13 @@ async function lookupFallback(title){
    const entries=await fetchJson(shardName('series',id%FALLBACK_SHARDS),{},8000);
    const e=entries[String(id)];
    if(!e)return null;
+   // Defensa ante índices viejos en caché: si la serie localizada es
+   // un spin-off (Gaiden, Side Stories…) y la consulta no lo pide, no
+   // es esta serie: su total/editoriales envenenaban la principal
+   // (Fairy Tail 63 -> 1 por su Gaiden de 1 tomo).
+   const hitNorm=C.normalizeTitle(e[0]);
+   if(hitNorm!==key&&/\b(gaiden|side stor|spin[- ]?off|doujinshi)\b/.test(hitNorm)&&
+      !/\b(gaiden|side stor|spin[- ]?off|doujinshi)\b/.test(key))return null;
    return{title:e[0],totalVolumes:e[1]||0,status:e[2]||'',sourceId:id,
     publishers:(e[3]||[]).map(p=>({name:p[0],language:p[1]||'',note:p[2]||''})),
     generatedAt:fallbackMeta?fallbackMeta.generatedAt:''};
@@ -718,13 +725,12 @@ function generatedIsbnEntry(m,edition){
 function isbnIndexEntry(title,edition,m){
  if(!edition)return null;
  const generated=generatedIsbnEntry(m,edition);
- if(generated)return generated;
- if(!isbnIndex)return null;
+ if(!isbnIndex)return generated;
  const wantTitle=C.normalizeTitle(title);
  const wantPub=C.normalizeTitle((C.canonicalPublisher(edition.publisher)||{}).name||edition.publisher||'');
  const wantKey=edition.editionKey||C.editionKeyOf(edition);
  const lang=String(edition.language||'').toLowerCase();
- return isbnIndex.find(e=>{
+ const curated=isbnIndex.find(e=>{
   const titles=[e.title,...(e.aliases||[])].map(t=>C.normalizeTitle(t));
   if(!titles.includes(wantTitle))return false;
   const pub=C.normalizeTitle((C.canonicalPublisher(e.publisher)||{}).name||e.publisher||'');
@@ -735,6 +741,12 @@ function isbnIndexEntry(title,edition,m){
   if(lang&&e.language&&lang!==String(e.language).toLowerCase()&&
      !(lang==='es-la'&&e.language==='es'))return false;
   return true;})||null;
+ // Unión de ambos índices, curado manda: el generado de una serie mal
+ // emparejada (Gaiden de Fairy Tail, Norma con 4 ISBN) pisaba al curado
+ // de 63 y la serie reañadida salía con solo 4 portadas.
+ if(generated&&curated)return{...generated,...curated,
+  volumes:{...(generated.volumes||{}),...(curated.volumes||{})}};
+ return curated||generated;
 }
 // MangaBaka en vivo cuando responde; si no, índice empaquetado. Una sola
 // llamada en curso por serie y caché negativa: nada de gastar cuota con
@@ -1135,6 +1147,7 @@ async function buildVolumeData(m,edition,books){
 function containedRange(n,per){const a=(n-1)*per+1;return a+'–'+(a+per-1);}
 async function addSeries(m,edition,wishlist,books){
  closeModal();toast('Preparando tomos y portadas…');
+ await loadIsbnIndex();await loadGeneratedIsbn(m);
  const vd=await buildVolumeData(m,edition,books);
  const id=(m.sourceIds?.mangabaka?'mangabaka-'+m.sourceIds.mangabaka:m.source+'-'+m.sourceId)+'-'+C.normalizeTitle(edition.name).replace(/\s+/g,'-');
  if(state.series.some(s=>s.id===id)){toast('Esa edición ya está en tu estantería');openDetail(id);return;}
@@ -1143,7 +1156,7 @@ async function addSeries(m,edition,wishlist,books){
   editionCover:vd.editionCover,editionCoverCandidates:vd.editionCoverCandidates,
   volumesPerBook:edition.volumesPerBook,volumeCovers:vd.covers,volumeCoverCandidates:vd.candidates,
   volumeCoverKind:vd.kind,volumeMeta:vd.meta,
-  sourceIds:m.sourceIds||{[m.source]:m.sourceId},coverCheck:215,lastRefreshAt:Date.now()});
+  sourceIds:m.sourceIds||{[m.source]:m.sourceId},coverCheck:219,lastRefreshAt:Date.now()});
  state.series.unshift(s);save();renderLibrary();renderResults();
  toast(wishlist?'Añadida a deseos':'Añadida a tu estantería');
  if(!wishlist)openDetail(s.id);
@@ -1161,7 +1174,7 @@ function needsRepair(s){
  // otra edición/idioma o fichas que el método ISBN general ya resuelve
  // (Boruto 1/20 por título partido en Open Library); se reparan una
  // vez, sin perder marcados.
- if((s.coverCheck||0)<215)return true;
+ if((s.coverCheck||0)<219)return true; // v2.19: repara series encogidas (Fairy Tail 0/1)
  if(!s.totalVolumes)return true;
  if(C.editionKeyOf(s)!=='standard'&&!s.editionCover)return true;
  // Portadas viejas no exactas (genérica, tomo reunido, más cercana):
@@ -1192,7 +1205,12 @@ async function refreshSeries(s,manual){
   // 1) MangaBaka: total de ESTA edición (editorial+formato+idioma)
   const probe={title:s.title,publishers:[],totalVolumes:0,sourceIds:s.sourceIds||{},cover:s.cover,coverCandidates:s.coverCandidates};
   await ensureMangaBaka(probe);
+  // Id envenenado por un mal emparejado antiguo (Gaiden 2774 en vez de
+  // Fairy Tail 7983): el índice local por título manda y lo corrige,
+  // para que el índice ISBN generado consulte el fragmento bueno.
   s.sourceIds={...(s.sourceIds||{}),...(probe.sourceIds||{})};
+  const fbHit=await lookupFallback(s.title);
+  if(fbHit&&fbHit.sourceId)s.sourceIds={...(s.sourceIds||{}),mangabaka:fbHit.sourceId};
   let sourceTotal=0;
   { // editoriales del índice empaquetado o de MangaBaka en vivo
    const eds=C.parsePublisherEditions(probe.publishers||[]);
@@ -1211,9 +1229,20 @@ async function refreshSeries(s,manual){
   // 2) Libros de la edición + MangaDex: portadas por tomo con cadena
   const edition={name:s.editionName,publisher:s.publisher,language:s.editionLanguage,
    editionKey:C.editionKeyOf(s),volumesPerBook:s.volumesPerBook||1,totalVolumes:s.totalVolumes||0};
+  await loadIsbnIndex();await loadGeneratedIsbn(s);
   let books=[];try{books=await bookEditions(s.title,s.origin,null,s);}catch(e){}
   const vd=await buildVolumeData({...s,sourceIds:s.sourceIds},edition,books);
-  if(!s.totalVolumes&&vd.total){s.totalVolumes=vd.total;C.ensureVolumes(s);changed=true;}
+  // El total reconstruido (índice ISBN de la edición incluido) manda
+  // al alza: una serie guardada encogida a 1 tomo se repara a sus 63
+  // sin perder marcados ni precios. Nunca encoge.
+  if(vd.total>(s.totalVolumes||0)){s.totalVolumes=vd.total;C.ensureVolumes(s);changed=true;
+   // Al encogerse, los marcados más allá del total se truncaron pero
+   // los precios propios sobrevivieron: un tomo con precio puesto es
+   // un tomo que tiene, se le devuelve el estado obtenido.
+  }
+  if((s.totalVolumes||0)>before)
+   for(const n of Object.keys(s.volumePrices||{}))
+    if(+n>=1&&+n<=s.totalVolumes&&!s.volumes[+n-1])s.volumes[+n-1]=1;
   if(s.editionCover!==vd.editionCover){
    s.editionCover=vd.editionCover;s.editionCoverCandidates=vd.editionCoverCandidates;changed=true;}
   s.volumeCovers=s.volumeCovers||{};s.volumeCoverCandidates=s.volumeCoverCandidates||{};s.volumeCoverKind=s.volumeCoverKind||{};
@@ -1226,7 +1255,7 @@ async function refreshSeries(s,manual){
     s.volumeCoverKind[n]=vd.kind[n];}
    if(vd.meta[n]&&Object.keys(vd.meta[n]).length)s.volumeMeta={...(s.volumeMeta||{}),[n]:{...(s.volumeMeta?.[n]||{}),...vd.meta[n]}};
   }
-  s.coverCheck=215; // solo si la reconstrucción tuvo éxito
+  s.coverCheck=219; // solo si la reconstrucción tuvo éxito
  }catch(e){if(manual)toast('No se pudo actualizar ahora');}
  const after=s.totalVolumes||0;
  if(after>before)toast(`Hay ${after-before} tomo${after-before>1?'s':''} nuevo${after-before>1?'s':''} de ${s.title}`);

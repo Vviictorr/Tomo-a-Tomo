@@ -598,3 +598,29 @@ solo cuando está mi cuenta iniciada».
   peta. Marca «Tomo a Tomo v2.18 · 13 dic 2026», caché
   `tomo-a-tomo-v2-18`. En local, sin subir hasta su visto bueno.
   Sesión real sin probar: no se crean cuentas en su proyecto.
+
+## v2.19 · Fairy Tail encogía al poner precios (13 dic 2026, local)
+
+- Causa raíz: la clave «fairy tail» del índice empaquetado apuntaba al
+  Gaiden de 1 tomo (id 2774, con Norma Editorial en español) en vez de
+  a la serie principal de 63 (7983): el generador se quedaba con el
+  primer id en colisiones de clave. Al refrescar, reconcileTotal
+  bajaba 63 -> max(1, tomo marcado más alto): 8, 4, 1 según marcados.
+  Guardar precio en sí no tocaba el total; el refresco de fondo sí.
+  One Piece no fallaba porque su clave apuntaba a la serie buena.
+- Portadas a 4 al reañadir: el índice ISBN generado del id Gaiden
+  tiene Norma con 4 ISBN y pisaba al índice curado de 63.
+- Arreglo general: generador con prioridad en colisiones (título
+  principal exacto > exacto > clave corta, a igualdad más tomos;
+  títulos CJK no roban claves latinas) e índice regenerado
+  (309.465 series, 817.775 claves; «fairy tail» -> 7983,
+  «boruto» -> 9768); lookupFallback rechaza spin-offs no pedidos;
+  reconcileTotal no colapsa un total correcto a un dato peor;
+  isbnIndexEntry une generado+curado (curado manda); el total
+  reconstruido manda al alza; id corregido desde el índice al
+  refrescar; marcados truncados se restauran desde precios propios.
+- Reparación: coverCheck 219 fuerza una pasada al abrir; la serie
+  guardada a 0/1 vuelve a 63 con portadas, marcados y precios.
+- Marca «Tomo a Tomo v2.19 · 13 dic 2026», caché `tomo-a-tomo-v2-19`.
+  En local, sin subir hasta su visto bueno. Ojo al subir: cambian los
+  128 fragmentos data/index-*.json (y meta.json), no solo la app.
