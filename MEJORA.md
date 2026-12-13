@@ -450,3 +450,59 @@ La app ya no depende de ese dominio para funcionar bien.
   16 MiB por tanda, así que habrá que subir los fragmentos en varias
   tandas. Sitio Pages resultante ~48 MB, muy por debajo del límite de
   1 GB; cada consulta descarga ~150 KB comprimidos.
+
+## v2.15 · 13 dic 2026 — causa general de portadas, no parche de 4 colecciones
+
+Víctor probó v2.14: Boruto 1/20 (solo el tomo 4, colección sin
+portada), Kaiju No. 8 0/16, Haikyu igual. Rechazó meter esas
+colecciones a mano en el índice: arreglarlo para todas.
+
+**Diagnóstico general.** Open Library registra muchas obras bajo el
+título japonés («怪獣8号 1», «ハイキュー!! 1») con editoriales e idiomas
+agregados de todas sus ediciones, y la edición española reciente ni
+consta en la obra: Kaiju solo tenía obras 1-6 con Planeta, Haikyu
+18/45. La app además filtraba por título/idioma del registro agregado
+antes de expandir `editions.json`, y la validación exacta no aceptaba
+variantes («Kaiju 8 nº 01» frente a «Kaiju No. 8», «Haikyû!!» frente a
+«Haikyuu!!», «Frieren» frente al título largo, título partido de
+Boruto). Muestra amplia de 24 ediciones españolas sin índice curado,
+antes: **172/675 tomos con portada exacta (25 %)**.
+
+**Arreglo, dos vías generales:**
+
+1. Runtime: variantes de título, título original y autor en consultas;
+   obras plausibles (editorial de la edición entre las agregadas o ISBN
+   español) expandidas a `editions.json`; validación estricta sobre la
+   edición concreta (editorial única, idioma positivo o ISBN español
+   único + páginas compatibles, formato, total de edición, sin
+   marcadores de otro idioma, spin-offs «Side B»/«Color Walk»
+   rechazados, título traducido solo dentro de la misma obra). Mejor
+   edición entre todas las obras del tomo, no la primera. Editoriales
+   canonicalizadas ampliadas (Milky Way, Distrito Manga, ECC,
+   Fandogamia, Kodai, Odaiba, Astiberri, Ponent Mon, Arechi…).
+   Rechazos de v2.13 intactos: «Naruto Català» y el 3 en 1 català de
+   One Piece (592 págs.) siguen fuera, con tests.
+2. Índice ISBN amplio generado fuera de línea desde TodosTusLibros
+   (CEGAL), que sí lista el ISBN de cada tomo editado en España pero
+   sin CORS para consultarlo en vivo. Validación tomo a tomo (ISBN
+   español con control, editorial, título variante+número, formato,
+   ambigüedades fuera, edición argentina de Ivrea fuera si la española
+   consta, «Dan Da Dan» catalán de Norma fuera). Fragmentos
+   `data/isbn-XXX.json` por id MangaBaka % 128; la app descarga solo
+   el fragmento de la serie. Script reproducible
+   `generar-indice-isbn.py` en el arnés. El índice curado queda de
+   respaldo; Boruto se retiró de él para no depender de meterlo a mano.
+   Las ediciones del índice que no constan en las fuentes se añaden al
+   selector (Dandadan consta Norma en MangaBaka y en España es Ivrea).
+
+Portada de colección: exacta del tomo 1 o, si falta, la exacta más
+baja de la misma edición antes que ficha. Reparación de series
+guardadas con `coverCheck` 215 sin perder marcados. Marca
+«Tomo a Tomo v2.15 · 13 dic 2026», caché `tomo-a-tomo-v2-15`.
+Índice generado v2.15: procesadas las 3.350 series con editorial en
+español y total conocido del volcado; **1.179 series con edición ISBN
+y 7.645 ISBN** en 128 fragmentos (270 KB en total; cada consulta baja
+un fragmento de ~2 KB). El resto sigue por el método runtime de Open
+Library. Límite real: Ivrea — ISBN conocido pero Casa del Libro/Open
+Library no sirven muchas de sus portadas (Dandadan 21/22 exactas, 0
+imágenes), así que sale ficha numerada antes que una equivocada.

@@ -190,6 +190,37 @@
 
   function normalizeTitle(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .replace(/[^a-z0-9]+/g,' ').trim();}
+  // Variantes de título con las que los catálogos registran la MISMA serie
+  // (v2.15, causa general de Boruto/Kaiju/Haikyu): la edición española se
+  // titula «Kaiju 8 nº 01» y «Haikyû!! nº 01» mientras la serie es
+  // «Kaiju No. 8» / «Haikyuu!!», y «Frieren» a secas frente a «Frieren:
+  // Beyond Journey's End». Sin variantes, la validación exacta rechazaba
+  // ediciones españolas enteras aunque el ISBN constara en Open Library.
+  function foldLongVowels(tokens){
+    return tokens.map(function(t){return t.replace(/uu/g,'u').replace(/ou/g,'o')
+      .replace(/oo/g,'o').replace(/aa/g,'a');});}
+  function titleVariants(title){
+    var raw=String(title||''),out=[],seen={};
+    function add(tokens){
+      tokens=(tokens||[]).filter(Boolean);
+      if(!tokens.length)return;
+      var k=tokens.join(' ');
+      if(!seen[k]){seen[k]=1;out.push(tokens);}}
+    var base=normalizeTitle(raw).split(' ').filter(Boolean);
+    add(base);add(foldLongVowels(base));
+    // «Kaiju No. 8» -> «Kaiju 8»: fuera el «no/number» ante dígito
+    [base,foldLongVowels(base)].forEach(function(tokens){
+      add(tokens.filter(function(t,i){
+        return !(/^(no|number|num|n)$/.test(t)&&/^\d+$/.test(tokens[i+1]||''));}));});
+    // Título corto antes de «:» o « - »: «Boruto», «Frieren», «Demon Slayer»
+    var short=raw.split(/\s*[:\-–—]\s*/)[0];
+    if(short&&short!==raw){
+      var st=normalizeTitle(short).split(' ').filter(Boolean);
+      add(st);add(foldLongVowels(st));}
+    return out;
+  }
+  function titleVariantStrings(title){
+    return titleVariants(title).map(function(t){return t.join(' ');});}
   var EDITION_PATTERNS=[
     {key:'3in1',label:'3 en 1',perBook:3,re:/\b(3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1|three[ -]in[ -]one|omnibus|jump remix)\b/i},
     {key:'deluxe',label:'Deluxe',perBook:3,re:/\b(deluxe|hardcover|tapa dura|edici[oó]n integral|integral)\b/i},
@@ -247,14 +278,18 @@
       }
     }
     // «Naruto Jump Remix nº 01/24»: nº de libro y total de la edición
-    var slash=tit.match(/n[º°o]\.?\s*(\d+)\s*\/\s*(\d+)\b/i);
+    var slash=tit.match(/(?:n[º°o]\.?|n\.)\s*(\d+)\s*\/\s*(\d+)\b/i) || tit.match(/\b(\d{1,3})\s*\/\s*(\d{1,3})\s*$/);
     // El número se busca en el TÍTULO: el subtítulo suele ser el título del
     // capítulo («ONE PIECE 103» + «解放の戦士») y rompía el número final,
     // así que los tomos 100+ agregados de Open Library no contaban.
-    var num=slash || tit.match(/\b(?:vol\.?|volume|tomo|book|#|n[º°o]\.?|num\.?|número|numero)\s*(\d+)\b/i)
+    var num=slash || tit.match(/\b(?:vol\.?|volume|tomo|book|#|n[º°o]\.?|n\.|num\.?|número|numero)\s*(\d+)\b/i)
       || tit.match(/\b(?:omnibus|deluxe(?: edition)?|jump remix|3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1(?: edition)?)\s*(?:vol\.?)?\s*(\d+)\b/i)
       || tit.match(/\s(\d{1,3})\s*(?:\([^)]*\))?\s*$/)
-      || sub.match(/\b(?:vol\.?|volume|tomo|#|n[º°o]\.?)\s*(\d+)\b/i);
+      || sub.match(/\b(?:vol\.?|volume|tomo|#|n[º°o]\.?)\s*(\d+)\b/i)
+      // Subtítulo con el resto del título y el número al final:
+      // «Boruto» + «Naruto Next Generations 05» (v2.15). La validación
+      // exacta posterior exige que título+subtítulo sea serie+número.
+      || sub.match(/\s(\d{1,3})\s*(?:\([^)]*\))?\s*$/);
     return {edition:ed,volumeNumber:num?parseInt(num[1],10):null,
       editionTotal:slash?parseInt(slash[2],10):null,
       containsFrom:null,containsTo:null};
@@ -269,7 +304,7 @@
     tomo:1,tomos:1,book:1,books:1,parte:1,part:1,'3en1':1,omnibus:1,
     deluxe:1,integral:1,jump:1,remix:1,kanzenban:1,edition:1,edicion:1,
     perfecta:1,perfect:1,ultimate:1,wideban:1,aizoban:1,bunkoban:1,box:1,
-    set:1,cofre:1,estuche:1,tankobon:1,tankoubon:1,hardcover:1};
+    set:1,cofre:1,estuche:1,tankobon:1,tankoubon:1,hardcover:1,reedicion:1,reimpresion:1,grimorio:1,maximum:1,master:1,reprint:1};
   function validIsbn13(raw){
     var isbn=String(raw||'').replace(/[^0-9Xx]/g,'');
     if(!/^\d{13}$/.test(isbn))return '';
@@ -304,21 +339,41 @@
         (['deluxe','3in1'].indexOf(p.edition.key)>=0&&
          ['deluxe','3in1'].indexOf(edition.editionKey)>=0)));
     if(!sameFormat)return null;
-    var seriesTokens=normalizeTitle(seriesTitle).split(' ').filter(Boolean);
-    var tokens=normalizeTitle(book.title).split(' ').filter(Boolean);
-    for(var i=0;i<seriesTokens.length;i++)
-      if(tokens[i]!==seriesTokens[i])return null;
-    var rest=tokens.slice(seriesTokens.length).join(' ')
-      .replace(/\b3 (en|in) 1\b/g,'3en1').split(' ').filter(Boolean),numbers=[];
-    for(var j=0;j<rest.length;j++){
-      if(/^\d+$/.test(rest[j]))numbers.push(parseInt(rest[j],10));
-      else if(!EDITION_WORDS[rest[j]])return null;
+    var variants=titleVariants(seriesTitle);
+    // Título serie+número exacto. Open Library parte algunos títulos:
+    // «Boruto» + subtítulo «Naruto Next Generations 05» (v2.15: solo el
+    // tomo 4, con el título entero en el campo título, daba portada).
+    // Se prueba el título solo y título+subtítulo, con cada variante
+    // («Kaiju 8», «Haikyu», «Frieren»); en todos el resto tras la serie
+    // solo puede ser número/palabras de edición.
+    function titleNumbers(text){
+      var tokens=normalizeTitle(text).split(' ').filter(Boolean);
+      for(var v=0;v<variants.length;v++){
+        var seriesTokens=variants[v],ok=true;
+        for(var i=0;i<seriesTokens.length;i++)
+          if(tokens[i]!==seriesTokens[i]){ok=false;break;}
+        if(!ok)continue;
+        var rest=tokens.slice(seriesTokens.length).join(' ')
+          .replace(/\b3 (en|in) 1\b/g,'3en1').split(' ').filter(Boolean),
+          numbers=[],bad=false;
+        for(var j=0;j<rest.length;j++){
+          if(/^\d+$/.test(rest[j]))numbers.push(parseInt(rest[j],10));
+          else if(!EDITION_WORDS[rest[j]]){bad=true;break;}
+        }
+        if(!bad)return numbers;
+      }
+      return null;
     }
-    if(p.containsFrom){ // rango «#1-3»: números del rango
-      if(numbers.length!==2||numbers[0]!==p.containsFrom||numbers[1]!==p.containsTo)return null;
-    }else if(p.editionTotal){ // «nº 01/72»: número y total de la edición
-      if(numbers.length!==2||numbers[0]!==p.volumeNumber||numbers[1]!==p.editionTotal)return null;
-    }else if(numbers.length!==1||numbers[0]!==p.volumeNumber)return null;
+    function numbersOk(numbers){
+      if(!numbers)return false;
+      if(p.containsFrom) // rango «#1-3»: números del rango
+        return numbers.length===2&&numbers[0]===p.containsFrom&&numbers[1]===p.containsTo;
+      if(p.editionTotal) // «nº 01/72»: número y total de la edición
+        return numbers.length===2&&numbers[0]===p.volumeNumber&&numbers[1]===p.editionTotal;
+      return numbers.length===1&&numbers[0]===p.volumeNumber;
+    }
+    if(!numbersOk(titleNumbers(book.title))&&
+       !numbersOk(titleNumbers(book.title+' '+(book.subtitle||''))))return null;
     var pubs=(book.publishers&&book.publishers.length?book.publishers:[book.publisher||''])
       .filter(Boolean);
     if(!pubs.length)return null;
@@ -366,6 +421,39 @@
     }
     return p.volumeNumber;
   }
+  // Cómo casa el título de una edición concreta (editions.json) con la
+  // serie (v2.15): 'exact' variante+número, 'tokens' mismos tokens en otro
+  // orden («Atelier of Witch Hat»), 'translated' sin ningún token común
+  // («Ataque a los titanes» para Attack on Titan: solo vale dentro de la
+  // misma obra de Open Library y con editorial/idioma/ISBN estrictos) y
+  // 'spinoff' comparte token pero añade palabras («Kaiju 8 Side B»,
+  // «One Piece Color Walk»): nunca es el tomo normal.
+  var TITLE_STOP={of:1,the:1,no:1,de:1,la:1,el:1,los:1,las:1,un:1,una:1,a:1,en:1,y:1};
+  function entryTitleMatch(seriesTitle,entryTitle,entrySubtitle,volumeNumber){
+    var tokens=normalizeTitle(String(entryTitle||'')+' '+(entrySubtitle||''))
+      .split(' ').filter(Boolean);
+    var variants=titleVariants(seriesTitle);
+    for(var v=0;v<variants.length;v++){
+      var st=variants[v],ok=true;
+      for(var i=0;i<st.length;i++)if(tokens[i]!==st[i]){ok=false;break;}
+      if(!ok)continue;
+      var rest=tokens.slice(st.length),numbers=[],bad=false;
+      for(var j=0;j<rest.length;j++){
+        if(/^\d+$/.test(rest[j]))numbers.push(parseInt(rest[j],10));
+        else if(!EDITION_WORDS[rest[j]]){bad=true;break;}}
+      if(!bad&&(!numbers.length||numbers.indexOf(volumeNumber)>=0))return 'exact';
+    }
+    var core=tokens.filter(function(t){
+      return !/^\d+$/.test(t)&&!EDITION_WORDS[t]&&!TITLE_STOP[t];});
+    for(var v2=0;v2<variants.length;v2++){
+      var want=variants[v2].filter(function(t){return !TITLE_STOP[t];});
+      if(core.length===want.length&&want.every(function(t){return core.indexOf(t)>=0;}))
+        return 'tokens';
+    }
+    var shared=core.some(function(t){
+      return t.length>2&&variants.some(function(st){return st.indexOf(t)>=0;});});
+    return shared?'spinoff':'translated';
+  }
   // Techo de la serie según catálogos: tomo normal más alto con título
   // exacto en cualquier editorial/idioma (One Piece: 114 en libros).
   function seriesCeilingFromBooks(books,seriesTitle){
@@ -373,11 +461,17 @@
     (books||[]).forEach(function(b){
       var p=parseBookVolume(b.title,b.subtitle);
       if(p.edition||!p.volumeNumber)return;
-      var tokens=normalizeTitle(b.title).split(' ').filter(Boolean);
-      var seriesTokens=st.split(' ').filter(Boolean);
-      for(var i=0;i<seriesTokens.length;i++)if(tokens[i]!==seriesTokens[i])return;
-      var rest=tokens.slice(seriesTokens.length);
-      if(rest.length===1&&/^\d+$/.test(rest[0]))ceil=Math.max(ceil,p.volumeNumber);
+      // Título partido título/subtítulo («Boruto» + «Naruto Next
+      // Generations 05») y variantes («Kaiju 8»): también cuentan (v2.15).
+      [b.title,b.title+' '+(b.subtitle||'')].forEach(function(text){
+        var tokens=normalizeTitle(text).split(' ').filter(Boolean);
+        titleVariants(seriesTitle).forEach(function(seriesTokens){
+          for(var i=0;i<seriesTokens.length;i++)if(tokens[i]!==seriesTokens[i])return;
+          var rest=tokens.slice(seriesTokens.length)
+            .filter(function(t){return !EDITION_WORDS[t];});
+          if(rest.length===1&&/^\d+$/.test(rest[0]))ceil=Math.max(ceil,p.volumeNumber);
+        });
+      });
     });
     return ceil;
   }
@@ -428,6 +522,13 @@
     [/panini.*brasil/i,'Panini Manga Brasil','pt-br'],
     [/panini.*espa/i,'Panini Manga España','es'],[/panini c[óo]mics/i,'Panini Manga España','es'],[/^panini( manga| comics)?$/i,'Panini Manga','es'],
     [/mangaline/i,'MangaLine Ediciones','es'],[/editorial vid/i,'Editorial Vid','es-la'],
+    [/milky ?way/i,'Milky Way Ediciones','es'],[/distrito manga/i,'Distrito Manga','es'],
+    [/\becc\b/i,'ECC Ediciones','es'],[/fandogamia/i,'Fandogamia','es'],
+    [/kodai/i,'Kodai','es'],[/odaiba/i,'Odaiba Ediciones','es'],
+    [/astiberri/i,'Astiberri','es'],[/ponent mon/i,'Ponent Mon','es'],
+    [/arechi/i,'Arechi','es'],[/tomodomo/i,'Tomodomo','es'],
+    [/satori/i,'Satori Ediciones','es'],[/levoir/i,'Levoir','es'],
+    [/kimmo/i,'Kimmo Editorial','es'],[/kabe/i,'Kabe','es'],
     [/toukan/i,'Editorial Toukan','es-la'],
     [/viz|shonen jump/i,'VIZ Media','en'],[/dark horse/i,'Dark Horse Manga','en'],
     [/kodansha (america|comics|manga)/i,'Kodansha Manga','en'],
@@ -640,6 +741,8 @@
     editionKeyOf: editionKeyOf, reconcileTotal: reconcileTotal, langMatches: langMatches, publisherMatches: publisherMatches,
     editionsFromBooks: editionsFromBooks, mergeEditions: mergeEditions, groupEditions: groupEditions, langRank: langRank,
     exactVolumeBook: exactVolumeBook, validIsbn13: validIsbn13, uniqueSpanishIsbn: uniqueSpanishIsbn,
+    titleVariants: titleVariants, titleVariantStrings: titleVariantStrings,
+    entryTitleMatch: entryTitleMatch,
     seriesCeilingFromBooks: seriesCeilingFromBooks,
     canonicalPublisher: canonicalPublisher,
     chunkText: chunkText, hashText: hashText, mergeSeries: mergeSeries, mergeLibraries: mergeLibraries, EDITION_PATTERNS: EDITION_PATTERNS };

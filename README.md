@@ -92,3 +92,21 @@ Marca visible: **Tomo a Tomo v2.8 · 13 dic 2026** (en Ajustes). Caché SW: `tom
   de cada obra); si no se localiza, ficha numerada, nunca otra portada.
 - Regenerar el índice: `generar-indice.py` (en el arnés de pruebas) con
   el `series.sqlite` del volcado nuevo y su fecha.
+
+## Ronda v2.15: portadas para todas las colecciones, no parches
+
+- Causa general: Open Library registra muchas obras bajo el título
+  japonés («怪獣8号 1», «ハイキュー!! 1») con editoriales/idiomas
+  agregados, y la edición española reciente ni consta en la obra
+  (Kaiju No. 8 solo 1-6 con Planeta, Haikyu 18/45). La app filtraba
+  esas obras por título/idioma antes de expandir `editions.json`.
+- Arreglo runtime: variantes de título («Kaiju 8», «Haikyu», título
+  corto, original, autor), obras plausibles expandidas y validación
+  estricta sobre la edición concreta (editorial única, idioma positivo
+  o ISBN español único + páginas, formato, sin marcadores de otro
+  idioma, spin-offs rechazados). Rechazos catalán/3 en 1 intactos.
+- Índice ISBN amplio generado fuera de línea desde TodosTusLibros
+  (CEGAL), validado tomo a tomo, en fragmentos `data/isbn-XXX.json`
+  por id MangaBaka % 128; la app descarga solo el fragmento de la
+  serie. Regenerar: `generar-indice-isbn.py` en el arnés de pruebas.
+  El índice curado `data/isbn-covers.json` queda solo de respaldo.
