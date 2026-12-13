@@ -1,6 +1,59 @@
 # Tomo a Tomo — rondas
 
-## v2.8 · 13 dic 2026 (local, sin subir)
+## v2.10 · 13 dic 2026 (local, sin subir — pendiente «Súbela al repo»)
+- Segunda pasada adversarial (172 pruebas A01–A172 en PRUEBAS-2026-12-13.md):
+  escenario exacto de Víctor, bloqueos por fuente, 12 series nuevas,
+  estrés y datos corruptos. Siete fallos reales arreglados: caché de
+  libros envenenada al bloquear Open Library (el vacío quedaba 7 días),
+  selector viejo pisando al nuevo al cerrar/abrir, marcados perdidos si
+  el total guardado era menor que lo marcado, HTML inyectable desde una
+  copia importada, rango vacío que fingía éxito y rango leído que no
+  contaba en el resumen, ficha huérfana al importar, y precio «4,50»
+  guardado como 450 €.
+- Ediciones ordenadas por total dentro de su clase (Planeta 114 antes
+  que Panini «al menos 2»), títulos sin MAYÚSCULAS si otra fuente los
+  trae bien, plataformas digitales fuera de las ediciones en papel,
+  «Panini Cómics» unida a «Panini Manga España», aviso claro si ninguna
+  fuente responde o si fallan los catálogos de libros, guardado a
+  prueba de almacenamiento lleno y debounce 300 ms. Recortar consultas
+  de libros para ir más rápido se descartó: costaba la edición Glénat.
+- Regresión final en frío: One Piece 14 ediciones (Planeta 114/15,
+  modal ~160 ms, completo ~2,8 s), Naruto 14 (72/24), MangaBaka
+  bloqueado 8 con aviso (Planeta «al menos 99»). Marca v2.10, caché
+  tomo-a-tomo-v2-10. Datos compatibles; cloud.js intacto (Firebase
+  aparcado por decisión de Víctor).
+
+## v2.9 · 13 dic 2026 (local, sin subir — pendiente «Súbela al repo»)
+- **Fallo gordo encontrado probando en Chromium real**: en v2.8 pulsar
+  «Añadir colección» no abría el selector si el modal estaba cerrado,
+  porque `render()` trataba el modal aún sin abrir como «cerrado por el
+  usuario» y se cancelaba a sí mismo. Solo abría si el modal de idioma
+  seguía abierto, por eso las pruebas anteriores lo vieron funcionar y a
+  Víctor no. Arreglado con bandera `opened`; además el scroll del selector
+  se conserva cuando llegan más ediciones.
+- Velocidad: las 12 consultas de libros a Open Library se lanzan todas a
+  la vez (antes la segunda tanda esperaba a la primera); selector completo
+  de ~5,5 s a ~1,8-3 s en frío, modal y primera edición en ~150 ms.
+  Caché de libros también tras la tanda clave (parcial) para que cerrar a
+  mitad no pierda lo ya traído; precarga del resultado exacto además del
+  primero; respaldo `match` de MangaBaka si `search` falla y un reintento
+  con calma a los 3 s si no respondió (límite de ráfaga).
+- Recargar te deja donde estabas: pestaña y serie abierta se guardan
+  (`tomoatomo_nav_v1`) y se restauran.
+- Sin duplicados: «Panini Manga» de libros se une a «Panini Manga España»
+  de MangaBaka (misma edición, antes salía dos veces y una con total
+  corto); el total de la serie manda sobre tomos localizados en libros.
+- «Edición integral» se detecta como edición buscada; serie terminada en
+  libros de 3 muestra total exacto (Naruto 24, no «al menos 24»); nada de
+  0/0 en ficha ni tarjeta cuando el total está por confirmar.
+- 43 pruebas reales en Chromium con APIs reales (detalle y cifras en
+  PRUEBAS-2026-12-13.md): 8 mangas/manhwa/manhua en frío, MangaBaka
+  bloqueado, red lenta, caché fría/caliente, móvil, añadir/marcar/
+  recargar, datos antiguos reparados, sin red, SW offline, casos límite.
+  Firebase aparcado por decisión de Víctor; cloud.js intacto.
+- Marca v2.9, caché tomo-a-tomo-v2-9. Datos compatibles.
+
+## v2.8 · 13 dic 2026 (subida, commit 5ca8801)
 - Víctor en v2.7: One Piece solo 7 ediciones y tardaba muchísimo; pendiente
   además inicio de sesión y guardado con Firebase.
 - Causa de la lentitud: el selector esperaba EN SERIE a MangaBaka (match y

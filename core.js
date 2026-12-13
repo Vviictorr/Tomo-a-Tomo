@@ -7,6 +7,11 @@
   function ensureVolumes(series) {
     var total = Math.max(0, Math.min(2000, Math.round(Number(series.totalVolumes) || 0)));
     if (!Array.isArray(series.volumes)) series.volumes = [];
+    // Nunca perder tomos marcados: si el total guardado es 0 o menor que el
+    // tomo marcado más alto (datos antiguos/incompletos), manda lo marcado.
+    var highestMarked = 0;
+    series.volumes.forEach(function (v, i) { if (v >= 1) highestMarked = i + 1; });
+    if (highestMarked > total) { total = highestMarked; series.totalVolumes = total; }
     while (series.volumes.length < total) series.volumes.push(0);
     if (series.volumes.length > total) series.volumes.length = total;
     series.volumes = series.volumes.map(function (v) { return [0,1,2].indexOf(v) >= 0 ? v : 0; });
@@ -86,9 +91,11 @@
       var ek = series.editionName || 'Edición normal';
       if (!s.byEdition[ek]) s.byEdition[ek] = { series: 0, owned: 0, read: 0 };
       s.byEdition[ek].series++; s.byEdition[ek].owned += st.owned; s.byEdition[ek].read += st.read;
-      var nowD = new Date();
-      (series.readLog || []).forEach(function (r) { var d = new Date(r.at);
-        if (d.getFullYear() === nowD.getFullYear() && d.getMonth() === nowD.getMonth()) s.readThisMonth++; });
+      var nowD = new Date(), seenRead = {};
+      (series.readLog || []).forEach(function (r) { var d = new Date(r && r.at);
+        var k = series.id + '|' + (r && r.vol);
+        if (!seenRead[k] && d.getFullYear() === nowD.getFullYear() && d.getMonth() === nowD.getMonth()) {
+          seenRead[k] = 1; s.readThisMonth++; } });
       if (series.lastReadAt) s.lastRead.push({ id: series.id, title: series.title, cover: series.cover, at: series.lastReadAt });
     });
     s.pctOwned = s.total ? Math.round(s.owned / s.total * 100) : 0;
@@ -99,22 +106,36 @@
   }
   function sanitizeSeries(raw) {
     if (!raw || typeof raw !== 'object' || !raw.title) return null;
+    // Tipos forzados: una copia importada con HTML en year/score/origen/etc.
+    // no debe poder inyectar nada al pintar la ficha o el resumen.
+    var str = function (v, n) { return typeof v === 'string' ? v.slice(0, n || 2000) : ''; };
+    var num = function (v) { var n = Number(v); return isFinite(n) && n > 0 ? n : null; };
+    var strList = function (v, n, max) { return Array.isArray(v)
+      ? v.filter(function (x) { return typeof x === 'string' && x; }).map(function (x) { return x.slice(0, max || 120); }).slice(0, n) : []; };
+    var urlMap = function (v) { var out = {};
+      if (v && typeof v === 'object') Object.keys(v).slice(0, 2000).forEach(function (k) {
+        if (/^\d+$/.test(k) && typeof v[k] === 'string' && /^(https?:|data:image\/)/.test(v[k])) out[k] = v[k]; });
+      return out; };
     var s = {
-      id: String(raw.id || ('local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8))),
-      source: raw.source || 'manual', sourceId: raw.sourceId || null,
-      title: String(raw.title).slice(0, 200), originalTitle: raw.originalTitle || '',
-      origin: raw.origin || 'JP', cover: raw.cover || '',
-      coverCandidates: Array.isArray(raw.coverCandidates) ? raw.coverCandidates.filter(function(u){return typeof u==='string'&&u;}).slice(0,8) : [], synopsis: raw.synopsis || '',
-      status: raw.status || '', genres: Array.isArray(raw.genres) ? raw.genres.slice(0, 12) : [],
-      authors: Array.isArray(raw.authors) ? raw.authors.slice(0, 6) : [],
-      chapters: raw.chapters || null, score: raw.score || null, year: raw.year || null,
+      id: String(raw.id || ('local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8))).slice(0, 200),
+      source: str(raw.source, 40) || 'manual',
+      sourceId: (typeof raw.sourceId === 'string' || typeof raw.sourceId === 'number') ? raw.sourceId : null,
+      title: String(raw.title).slice(0, 200), originalTitle: str(raw.originalTitle, 200),
+      origin: ['JP','KR','CN','TW','HK'].indexOf(raw.origin) >= 0 ? raw.origin : 'JP',
+      cover: /^(https?:|data:image\/)/.test(str(raw.cover)) ? str(raw.cover) : '',
+      coverCandidates: strList(raw.coverCandidates, 8, 2000).filter(function(u){return /^(https?:|data:image\/)/.test(u);}),
+      synopsis: str(raw.synopsis, 8000), status: str(raw.status, 60),
+      genres: strList(raw.genres, 12).filter(function(g,i,a){return a.indexOf(g)===i;}),
+      authors: strList(raw.authors, 6).filter(function(g,i,a){return a.indexOf(g)===i;}),
+      chapters: num(raw.chapters), score: num(raw.score), year: num(raw.year) ? Math.round(num(raw.year)) : null,
       totalVolumes: Math.max(0, Math.min(2000, Math.round(Number(raw.totalVolumes) || 0))),
-      volumes: Array.isArray(raw.volumes) ? raw.volumes : [],
+      volumes: Array.isArray(raw.volumes) ? raw.volumes.slice(0, 2000) : [],
       extras: Array.isArray(raw.extras) ? raw.extras.filter(function (e) { return e && e.name; }).map(function (e) {
         return { name: String(e.name).slice(0, 80), state: [0,1,2].indexOf(e.state) >= 0 ? e.state : 0,
           price: cleanPrice(e.price), kind: cleanKind(e.kind) };
-      }) : [],
-      wishlist: !!raw.wishlist, note: raw.note || '', rating: Math.max(0, Math.min(5, Number(raw.rating) || 0)),
+      }).slice(0, 200) : [],
+      wishlist: !!raw.wishlist, note: str(raw.note, 4000),
+      rating: Math.max(0, Math.min(5, Number(raw.rating) || 0)),
       pricePerVolume: cleanPrice(raw.pricePerVolume),
       volumePrices: (function () { var out = {};
         if (raw.volumePrices && typeof raw.volumePrices === 'object') {
@@ -126,18 +147,36 @@
           });
         }
         return out; })(),
-      editionName: raw.editionName || '', publisher: raw.publisher || '', editionLanguage: raw.editionLanguage || '',
-      editionKey: raw.editionKey || '',
-      editionCover: raw.editionCover || '',
-      editionCoverCandidates: Array.isArray(raw.editionCoverCandidates) ? raw.editionCoverCandidates.filter(function(u){return typeof u==='string'&&u;}).slice(0,8) : [],
+      editionName: str(raw.editionName, 200), publisher: str(raw.publisher, 120),
+      editionLanguage: str(raw.editionLanguage, 20), editionKey: str(raw.editionKey, 40),
+      editionCover: /^(https?:|data:image\/)/.test(str(raw.editionCover)) ? str(raw.editionCover) : '',
+      editionCoverCandidates: strList(raw.editionCoverCandidates, 8, 2000).filter(function(u){return /^(https?:|data:image\/)/.test(u);}),
       volumesPerBook: Math.max(1, Math.min(10, Number(raw.volumesPerBook) || 1)),
-      volumeCovers: (raw.volumeCovers && typeof raw.volumeCovers === 'object') ? raw.volumeCovers : {},
-      volumeCoverCandidates: (raw.volumeCoverCandidates && typeof raw.volumeCoverCandidates === 'object') ? raw.volumeCoverCandidates : {},
-      volumeCoverKind: (raw.volumeCoverKind && typeof raw.volumeCoverKind === 'object') ? raw.volumeCoverKind : {},
-      volumeMeta: (raw.volumeMeta && typeof raw.volumeMeta === 'object') ? raw.volumeMeta : {},
-      sourceIds: (raw.sourceIds && typeof raw.sourceIds === 'object') ? raw.sourceIds : {},
-      readLog: Array.isArray(raw.readLog) ? raw.readLog.slice(-500) : [], lastRefreshAt: raw.lastRefreshAt || null,
-      addedAt: raw.addedAt || Date.now(), lastReadAt: raw.lastReadAt || null, updatedAt: raw.updatedAt || Date.now()
+      volumeCovers: urlMap(raw.volumeCovers),
+      volumeCoverCandidates: (function () { var out = {}, v = raw.volumeCoverCandidates;
+        if (v && typeof v === 'object') Object.keys(v).slice(0, 2000).forEach(function (k) {
+          if (/^\d+$/.test(k)) out[k] = strList(v[k], 8, 2000).filter(function(u){return /^(https?:|data:image\/)/.test(u);}); });
+        return out; })(),
+      volumeCoverKind: (function () { var out = {}, v = raw.volumeCoverKind;
+        if (v && typeof v === 'object') Object.keys(v).slice(0, 2000).forEach(function (k) {
+          if (/^\d+$/.test(k) && ['edition','contained','edition-nearest','series'].indexOf(v[k]) >= 0) out[k] = v[k]; });
+        return out; })(),
+      volumeMeta: (function () { var out = {}, v = raw.volumeMeta;
+        if (v && typeof v === 'object') Object.keys(v).slice(0, 2000).forEach(function (k) {
+          var m = v[k]; if (!/^\d+$/.test(k) || !m || typeof m !== 'object') return;
+          out[k] = { title: str(m.title, 300), isbn: str(m.isbn, 30), publisher: str(m.publisher, 120),
+            year: num(m.year) ? Math.round(num(m.year)) : null, source: str(m.source, 40),
+            contains: str(m.contains, 60) }; });
+        return out; })(),
+      sourceIds: (function () { var out = {}, v = raw.sourceIds;
+        if (v && typeof v === 'object') Object.keys(v).slice(0, 20).forEach(function (k) {
+          if (typeof v[k] === 'string' || typeof v[k] === 'number') out[String(k).slice(0, 40)] = v[k]; });
+        return out; })(),
+      readLog: Array.isArray(raw.readLog) ? raw.readLog.filter(function (r) {
+          return r && isFinite(Number(r.at)); })
+        .map(function (r) { return { at: Number(r.at), vol: Math.round(Number(r.vol)) || 0 }; }).slice(-500) : [],
+      lastRefreshAt: num(raw.lastRefreshAt), addedAt: num(raw.addedAt) || Date.now(),
+      lastReadAt: num(raw.lastReadAt), updatedAt: num(raw.updatedAt) || Date.now()
     };
     return ensureVolumes(s);
   }
@@ -152,15 +191,15 @@
     .replace(/[^a-z0-9]+/g,' ').trim();}
   var EDITION_PATTERNS=[
     {key:'3in1',label:'3 en 1',perBook:3,re:/\b(3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1|three[ -]in[ -]one|omnibus|jump remix)\b/i},
-    {key:'deluxe',label:'Deluxe',perBook:3,re:/\b(deluxe|hardcover|tapa dura)\b/i},
-    {key:'kanzenban',label:'Kanzenban',perBook:2,re:/\b(kanzenban|perfect edition|edicion perfecta|ultimate edition)\b/i},
+    {key:'deluxe',label:'Deluxe',perBook:3,re:/\b(deluxe|hardcover|tapa dura|edici[oó]n integral|integral)\b/i},
+    {key:'kanzenban',label:'Kanzenban',perBook:2,re:/\b(kanzenban|perfect edition|edicion perfecta|ultimate)\b/i},
     {key:'boxset',label:'Cofre / Box set',perBook:1,re:/\b(box ?set|cofre|estuche)\b/i},
     {key:'wideban',label:'Wideban / Aizoban',perBook:2,re:/\b(wideban|aizoban|bunkoban)\b/i}];
   function detectEdition(text){var t=String(text||'');
     for(var i=0;i<EDITION_PATTERNS.length;i++) if(EDITION_PATTERNS[i].re.test(t)) return EDITION_PATTERNS[i];
     return null;}
   function stripEditionWords(q){return String(q||'')
-    .replace(/\b(3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1|three[ -]in[ -]one|omnibus|jump remix|deluxe|kanzenban|perfect edition|edici[oó]n perfecta|ultimate edition|box ?set|cofre|wideban|aizoban|bunkoban|edici[oó]n|edition)\b/gi,' ')
+    .replace(/\b(3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1|three[ -]in[ -]one|omnibus|jump remix|deluxe|kanzenban|perfect edition|edici[oó]n perfecta|edici[oó]n integral|integral|ultimate edition|box ?set|cofre|wideban|aizoban|bunkoban|edici[oó]n|edition)\b/gi,' ')
     .replace(/\s+/g,' ').trim();}
   // MangaBaka publishers: [{name,language,note:"114 Volumes; Ongoing | 15 Volumes (3 en 1); Ongoing"}]
   function parsePublisherEditions(publishers){
@@ -181,7 +220,7 @@
         var format=ed?ed.label:(/tankoubon|tankobon/i.test(seg)?'Tankōbon':'Edición normal');
         // skip pure chapter/digital notes with no volume count and no format
         if(!count && !ed && /chapters|digital|defunct|cancel/i.test(seg)) return;
-        if(!count && /^(manga plus|webtoon|tapas|tappytoon|pocket comics|webcomics|webnovel|manta|comikey)/i.test(pub.name)) return; // plataforma digital, no edición en papel
+        if(!count && /^(manga plus|webtoon|naver webtoon|tapas|tappytoon|pocket comics|webcomics|webnovel|manta|comikey|inkr|mangatoon|bilibili)/i.test(pub.name)) return; // plataforma digital, no edición en papel
         out.push({name:pub.name+' · '+format,publisher:pub.name,language:pub.language||'',
           format:format,editionKey:ed?ed.key:'standard',volumesPerBook:ed?ed.perBook:1,
           totalVolumes:count,note:seg,source:'mangabaka'});
@@ -260,7 +299,7 @@
     [/panini.*m[eé]xico/i,'Panini Manga México','es-la'],
     [/panini.*argentina/i,'Panini Manga Argentina','es-la'],
     [/panini.*brasil/i,'Panini Manga Brasil','pt-br'],
-    [/panini.*espa/i,'Panini Manga España','es'],[/^panini( manga| comics)?$/i,'Panini Manga','es'],
+    [/panini.*espa/i,'Panini Manga España','es'],[/panini c[óo]mics/i,'Panini Manga España','es'],[/^panini( manga| comics)?$/i,'Panini Manga','es'],
     [/mangaline/i,'MangaLine Ediciones','es'],[/editorial vid/i,'Editorial Vid','es-la'],
     [/toukan/i,'Editorial Toukan','es-la'],
     [/viz|shonen jump/i,'VIZ Media','en'],[/dark horse/i,'Dark Horse Manga','en'],
@@ -327,12 +366,21 @@
     (bookEditions||[]).forEach(function(e){
       var existing=null;
       for(var i=0;i<out.length;i++){var x=out[i];
-        if((x.editionKey===e.editionKey||(['deluxe','3in1'].indexOf(x.editionKey)>=0&&['deluxe','3in1'].indexOf(e.editionKey)>=0))&&normalizeTitle((canonicalPublisher(x.publisher)||{}).name||x.publisher)===normalizeTitle(e.publisher)&&
+        var xp=normalizeTitle((canonicalPublisher(x.publisher)||{}).name||x.publisher);
+        var ep=normalizeTitle(e.publisher);
+        // «Panini Manga» (libros) y «Panini Manga España» (MangaBaka) son la
+        // misma edición: si un nombre es prefijo del otro y coinciden formato
+        // e idioma, se unen en vez de salir duplicadas con totales distintos.
+        var samePub=xp===ep||(xp&&ep&&(xp.indexOf(ep+' ')===0||ep.indexOf(xp+' ')===0));
+        if((x.editionKey===e.editionKey||(['deluxe','3in1'].indexOf(x.editionKey)>=0&&['deluxe','3in1'].indexOf(e.editionKey)>=0))&&samePub&&
            (!x.language||!e.language||x.language===e.language)){existing=x;break;}}
       if(existing){
         if(!existing.coverCandidates||!existing.coverCandidates.length){
           existing.coverCandidates=e.coverCandidates||[];existing.cover=e.cover||'';}
-        if(!existing.totalVolumes) existing.totalVolumes=e.totalVolumes||0;
+        // Edición normal de MangaBaka sin cifra: manda el total de la serie
+        // (Panini España Berserk 43), no los tomos localizados en libros (15)
+        if(!existing.totalVolumes&&!(existing.editionKey==='standard'&&series.totalVolumes))
+          existing.totalVolumes=e.totalVolumes||0;
         if(!existing.language) existing.language=e.language||'';
       }else out.push(Object.assign({},e));
     });
@@ -346,8 +394,11 @@
         if(e.editionKey==='standard'&&
            (e.totalVolumes>=total*0.8||e._bakaNoCount)&&
            !/defunct|dropped|cancel/i.test(e.note||'')) e.totalVolumes=total;
-        if(e.volumesPerBook>1)
-        e.totalVolumes=Math.max(e.totalVolumes||0,Math.ceil(total/e.volumesPerBook));});
+        if(e.volumesPerBook>1){
+          e.totalVolumes=Math.max(e.totalVolumes||0,Math.ceil(total/e.volumesPerBook));
+          // Serie terminada: 72 tomos en libros de 3 = 24 exactos, no «al menos»
+          if(e.totalVolumes===Math.ceil(total/e.volumesPerBook)) e.exactTotal=true;
+        }});
     out.forEach(function(e){delete e._bakaNoCount;});
     if(!out.some(function(e){return e.editionKey==='standard';}))
       out.push({name:'Edición normal',publisher:'',language:'',format:'Edición normal',
@@ -371,8 +422,8 @@
       return langRank(a.language)-langRank(b.language)||
         (matchW(a)?0:1)-(matchW(b)?0:1)||
         (a.editionKey==='standard'?0:1)-(b.editionKey==='standard'?0:1)||
-        String(a.publisher||'').localeCompare(String(b.publisher||''))||
-        (b.totalVolumes||0)-(a.totalVolumes||0);});
+        (b.totalVolumes||0)-(a.totalVolumes||0)||
+        String(a.publisher||'').localeCompare(String(b.publisher||''));});
     var groups=[],byLang={};
     sorted.forEach(function(e){
       var lang=String(e.language||'').toLowerCase();

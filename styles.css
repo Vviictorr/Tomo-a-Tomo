@@ -42,7 +42,8 @@ input,select,textarea{width:100%}button{cursor:pointer}
 .detail{position:fixed;inset:0;background:#16121f;overflow:auto;z-index:10;padding:16px;padding-bottom:40px}
 .detail .close{position:sticky;top:0;float:right;z-index:2}
 .detail-head{display:flex;gap:16px;max-width:900px;margin:0 auto}
-.detail-head img{width:140px;aspect-ratio:2/3;object-fit:cover;border-radius:14px;background:#33265a}
+.detail-head img{width:140px;aspect-ratio:2/3;object-fit:cover;border-radius:14px;background:#33265a;flex:none;align-self:flex-start}
+.detail-inner .edition{display:block;width:auto;background:none;border:none;padding:0;margin:6px 0}
 .detail-inner{max-width:900px;margin:0 auto}
 .volumes{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:8px;margin:14px 0}
 .vol{aspect-ratio:3/4;border-radius:10px;font-weight:800;font-size:17px;position:relative}

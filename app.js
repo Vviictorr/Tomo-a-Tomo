@@ -57,10 +57,15 @@ function volumeCandidates(s,n){
 function load(){for(const k of[LS_KEY,LS_BACKUP]){try{const r=localStorage.getItem(k);if(r){const s=C.sanitizeBackup(JSON.parse(r));if(s.valid){s.series.forEach(x=>{x.cover=fixCoverUrl(x.cover);x.coverCandidates=coverList(x.coverCandidates,x.cover);x.editionCover=fixCoverUrl(x.editionCover);x.editionCoverCandidates=coverList(x.editionCoverCandidates,x.editionCover);if(x.volumeCovers)for(const k in x.volumeCovers)x.volumeCovers[k]=fixCoverUrl(x.volumeCovers[k]);if(x.volumeCoverCandidates)for(const k in x.volumeCoverCandidates)x.volumeCoverCandidates[k]=coverList(x.volumeCoverCandidates[k]);});return{series:s.series};}}}catch(e){}}return{series:[]};}
 function save(){const p=JSON.stringify({app:'tomo-a-tomo',version:2,exportedAt:new Date().toISOString(),series:state.series});
  try{const prev=localStorage.getItem(LS_KEY);if(prev)localStorage.setItem(LS_BACKUP,prev);}catch(e){}
- localStorage.setItem(LS_KEY,p);
+ try{localStorage.setItem(LS_KEY,p);}
+ catch(e){ // almacenamiento lleno: sacrificar cachés (se regeneran) y reintentar
+  [LS_SEARCH,LS_BOOKS,LS_EDITIONS,LS_TRANS].forEach(k=>{try{localStorage.removeItem(k);}catch(_){}});
+  try{localStorage.setItem(LS_KEY,p);}
+  catch(_){try{localStorage.removeItem(LS_BACKUP);localStorage.setItem(LS_KEY,p);}
+   catch(__){toast('No se pudo guardar: almacenamiento del navegador lleno. Exporta una copia en Ajustes.');}}}
  if(window.TomoCloud)TomoCloud.push(state.series);}
 function loadSettings(){try{return Object.assign({contentLang:'es',askedLang:false,googleKey:''},JSON.parse(localStorage.getItem(LS_SETTINGS)||'{}'));}catch(e){return{contentLang:'es',askedLang:false,googleKey:''};}}
-function saveSettings(){localStorage.setItem(LS_SETTINGS,JSON.stringify(settings));}
+function saveSettings(){try{localStorage.setItem(LS_SETTINGS,JSON.stringify(settings));}catch(e){}}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.add('hidden'),2800);}
 const originBadge=o=>`<span class="badge">${C.originLabel(o)} · ${esc(o||'JP')}</span>`;
 const statusEs=s=>({RELEASING:'En curso',FINISHED:'Terminada',HIATUS:'En pausa',CANCELLED:'Cancelada',NOT_YET_RELEASED:'Sin estrenar',releasing:'En curso',completed:'Terminada',hiatus:'En pausa',cancelled:'Cancelada','Publishing':'En curso','Finished':'Terminada','On Hiatus':'En pausa',current:'En curso',finished:'Terminada'}[s]||s||'');
@@ -119,20 +124,43 @@ function askLanguage(){
 }
 
 /* ---------- Modal genérico ---------- */
-function openModal(html){$('#modalBody').innerHTML=html;$('#modal').classList.remove('hidden');}
-function closeModal(){$('#modal').classList.add('hidden');}
+// Capas con historial: el botón atrás del móvil cierra primero el modal y
+// luego la ficha, en vez de salir de la app. Escape hace lo mismo.
+let overlayEntries=0,suppressPop=0;
+function overlayOpened(){overlayEntries++;try{history.pushState({tomoOverlay:overlayEntries},'');}catch(e){}}
+function overlayClosedByUi(){if(overlayEntries>0){overlayEntries--;suppressPop++;try{history.back();}catch(e){suppressPop--;}}}
+function openModal(html){const wasHidden=$('#modal').classList.contains('hidden');
+ $('#modalBody').innerHTML=html;$('#modal').classList.remove('hidden');if(wasHidden)overlayOpened();}
+let editionSeq=0;
+function closeModal(){const wasOpen=!$('#modal').classList.contains('hidden');
+ editionSeq++;$('#modal').classList.add('hidden');if(wasOpen)overlayClosedByUi();}
+function closeDetail(){const wasOpen=!$('#detail').classList.contains('hidden');
+ $('#detail').classList.add('hidden');currentId=null;saveNav();renderLibrary();
+ if(wasOpen)overlayClosedByUi();}
+window.addEventListener('popstate',()=>{
+ if(suppressPop>0){suppressPop--;return;}
+ if(overlayEntries>0)overlayEntries--;
+ if(!$('#modal').classList.contains('hidden')){editionSeq++;$('#modal').classList.add('hidden');}
+ else if(!$('#detail').classList.contains('hidden')){
+  $('#detail').classList.add('hidden');currentId=null;saveNav();renderLibrary();}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
+ if(!$('#modal').classList.contains('hidden'))closeModal();
+ else if(!$('#detail').classList.contains('hidden'))closeDetail();});
 $('#modalClose').onclick=closeModal;
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
 
 /* ---------- Navegación ---------- */
 document.querySelectorAll('.bottom button').forEach(b=>b.onclick=()=>show(b.dataset.view));
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g)show(g.dataset.goto);});
+const LS_NAV='tomoatomo_nav_v1';
+function saveNav(){try{localStorage.setItem(LS_NAV,JSON.stringify(
+ {view:document.querySelector('.bottom button.active')?.dataset.view||'library',openId:currentId}));}catch(e){}}
 function show(view){document.querySelectorAll('.view').forEach(v=>v.classList.add('hidden'));
  $('#view-'+view).classList.remove('hidden');
  document.querySelectorAll('.bottom button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
  if(view==='summary')renderSummary();
  if(view==='search'&&!$('#trendingBox').innerHTML)loadTrending();
- window.scrollTo(0,0);}
+ window.scrollTo(0,0);saveNav();}
 
 /* ---------- Biblioteca ---------- */
 ['libSearch','libFilter','libSort'].forEach(id=>$('#'+id).addEventListener('input',renderLibrary));
@@ -155,7 +183,7 @@ function renderLibrary(){
   <div class="body">${originBadge(s.origin)}${s.wishlist?`<span class="badge">${icon('heart')} Deseo</span>`:''}
   <h3>${esc(s.title)}</h3>${s.editionName?`<div class="edition">${esc(s.editionName)}</div>`:''}
   <div class="bar"><i style="width:${st.pctOwned}%"></i></div>
-  <small>${st.owned}/${st.total} tomos · ${st.read} leídos${st.complete?' · completa':''}</small></div></button>`;}).join('');
+  <small>${st.total?st.owned+'/'+st.total+' tomos · '+st.read+' leídos'+(st.complete?' · completa':''):'Tomos por confirmar en las fuentes'}</small></div></button>`;}).join('');
  document.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>openDetail(el.dataset.open));
 }
 
@@ -178,7 +206,7 @@ async function searchMangaBaka(q,signal){
   totalVolumes:parseInt(m.final_volume)||0,chapters:parseInt(m.total_chapters)||null,
   genres:(m.genres||[]).map(g=>typeof g==='string'?g:g.name).filter(Boolean),
   score:m.rating?Math.round(m.rating)/10:null,year:m.year||(m.published?.start_date?Number(String(m.published.start_date).slice(0,4)):null),
-  authors:[...(m.authors||[]),...(m.artists||[])].map(a=>typeof a==='string'?a:a.name).filter(Boolean).slice(0,4),
+  authors:[...new Set([...(m.authors||[]),...(m.artists||[])].map(a=>typeof a==='string'?a:a.name).filter(Boolean))].slice(0,4),
   publishers:m.publishers||[]};});
 }
 async function matchMangaBaka(q){
@@ -238,9 +266,9 @@ async function searchKitsu(q,signal){
   totalVolumes:a.volumeCount||0,chapters:a.chapterCount,genres:[],score:a.averageRating?Number(a.averageRating)/10:null,
   year:a.startDate?Number(String(a.startDate).slice(0,4)):null,authors:[]};});
 }
-async function searchOpenLibraryBooks(q){
+async function searchOpenLibraryBooks(q,limit){
  const fields='key,title,subtitle,publisher,first_publish_year,cover_i,isbn,language,author_name';
- const d=await fetchJson('https://openlibrary.org/search.json?limit=100&fields='+fields+'&q='+encodeURIComponent(q),{},8000);
+ const d=await fetchJson('https://openlibrary.org/search.json?limit='+(limit||100)+'&fields='+fields+'&q='+encodeURIComponent(q),{},8000);
  return (d.docs||[]).map(doc=>({source:'openlibrary',title:doc.title,subtitle:doc.subtitle||'',
   publisher:(doc.publisher||[])[0]||'',publishers:doc.publisher||[],year:doc.first_publish_year,
   cover:doc.cover_i?`https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`:'',
@@ -267,6 +295,7 @@ function mergeResults(groups){
   const prev=map.get(k);
   if(!prev){map.set(k,{...m,coverCandidates:coverList(m.coverCandidates,m.cover),sources:[m.source],sourceIds:{[m.source]:m.sourceId}});continue;}
   prev.sources.push(m.source);prev.sourceIds[m.source]=m.sourceId;
+  if(!/[a-záéíóúñ]/.test(prev.title)&&/[a-záéíóúñ]/.test(m.title))prev.title=m.title;
   prev.coverCandidates=coverList(prev.coverCandidates,m.coverCandidates,m.cover);if(!prev.cover&&m.cover)prev.cover=m.cover;
   if((m.synopsis||'').length>(prev.synopsis||'').length)prev.synopsis=m.synopsis;
   if(!prev.totalVolumes&&m.totalVolumes)prev.totalVolumes=m.totalVolumes;
@@ -303,14 +332,16 @@ async function doSearch(q){
   const pending=order.length-done;
   $('#searchStatus').textContent=lastResults.length?
    `${lastResults.length} series${pending?' · buscando en '+pending+' fuente'+(pending>1?'s':'')+' más…':' · respondió '+ok+' de '+order.length+' fuentes'+(failed.length?' (sin respuesta: '+failed.join(', ')+')':'')}${wantedEdition?' · edición buscada: '+wantedEdition.label:''}`:
-   (pending?'Buscando…':'Sin resultados en las fuentes. Prueba otro título.');
+   (pending?'Buscando…':failed.length===order.length
+     ?'Ninguna fuente respondió. Revisa tu conexión y vuelve a intentarlo.'
+     :'Sin resultados en las fuentes'+(failed.length?' (sin respuesta: '+failed.join(', ')+')':'')+'. Prueba otro título.');
   renderResults();
  };
  const cached=searchCache.get(cacheKey);
  if(cached&&Date.now()-cached.at<24*3600*1000){
   Object.assign(groups,cached.groups);done=order.length;ok=Object.keys(groups).length;
   renderProgress();
-  if(Date.now()-cached.at<60*1000)return; // muy reciente: no repetir llamadas
+  if(Date.now()-cached.at<60*1000){prefetchEditions();return;} // muy reciente: no repetir llamadas
   done=0;ok=0; // se muestra la caché y se refresca por detrás
  }
  $('#searchStatus').textContent='Buscando…';
@@ -335,7 +366,7 @@ $('#originChips').addEventListener('click',e=>{const b=e.target.closest('[data-o
  const q=$('#searchInput').value.trim();if(q)doSearch(q);});
 $('#searchForm').onsubmit=e=>{e.preventDefault();const q=$('#searchInput').value.trim();if(q)doSearch(q);};
 $('#searchInput').addEventListener('input',e=>{clearTimeout(searchTimer);const q=e.target.value.trim();
- if(q.length<3)return;searchTimer=setTimeout(()=>doSearch(q),400);});
+ if(q.length<3)return;searchTimer=setTimeout(()=>doSearch(q),300);});
 async function loadTrending(){
  $('#trendingBox').innerHTML=`<h3>${icon('flame')} Tendencias</h3><p class="muted">Cargando…</p>`;
  let items=[];
@@ -352,11 +383,15 @@ async function loadTrending(){
 let prefetchTimer=null;
 function prefetchEditions(){
  clearTimeout(prefetchTimer);
- const top=lastResults[0];if(!top)return;
+ const q=C.normalizeTitle(C.stripEditionWords($('#searchInput').value.trim()));
+ const exact=lastResults.find(m=>C.normalizeTitle(m.title)===q);
+ const targets=[...new Set([exact,lastResults[0]].filter(Boolean))];
+ if(!targets.length)return;
  prefetchTimer=setTimeout(()=>{ // sin prisa y sin gastar límite si sigue escribiendo
-  if(booksCacheHit(top.title)&&top.publishers?.length)return;
-  bookEditions(top.title).catch(()=>{});
-  if(!top.publishers?.length)ensureMangaBaka(top).catch(()=>{});
+  for(const top of targets){
+   if(!(booksCacheHit(top.title)&&!booksCachePartial(top.title)))bookEditions(top.title).catch(()=>{});
+   if(!top.publishers?.length)ensureMangaBaka(top).catch(()=>{});
+  }
  },900);
 }
 function renderResults(){
@@ -365,10 +400,10 @@ function renderResults(){
   const edBadges=[...new Set(editions.filter(e=>e.editionKey!=='standard').map(e=>e.format))];
   return `<div class="result">${imgTag([m.cover,...(m.coverCandidates||[])],"")}
   <div style="flex:1">${originBadge(m.origin)}<span class="badge">${esc(statusEs(m.status))}</span>
-  ${m.totalVolumes?`<span class="badge">${m.totalVolumes} tomos</span>`:''}
+  ${m.totalVolumes?`<span class="badge">${m.totalVolumes} ${m.totalVolumes===1?'tomo':'tomos'}</span>`:''}
   ${edBadges.map(x=>`<span class="badge st1">${icon('layers')} ${esc(x)}</span>`).join('')}
   <h3>${esc(m.title)}</h3><p>${esc(m.synopsis)}</p>
-  <p class="sources">Fuentes: ${esc([...new Set(m.sources||[m.source])].join(', '))}${editions.length?' · '+editions.length+' ediciones conocidas':''}</p>
+  <p class="sources">Fuentes: ${esc([...new Set(m.sources||[m.source])].join(', '))}${editions.length?' · '+editions.length+(editions.length===1?' edición conocida':' ediciones conocidas'):''}</p>
   <div class="row"><button class="primary" data-add="${i}">${icon('plus')} Añadir colección</button>
   <button data-wish="${i}">${icon('heart')} Deseo</button></div></div></div>`;}).join('');
  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>chooseEdition(lastResults[+b.dataset.add],false));
@@ -381,12 +416,20 @@ function langRank(l){l=String(l||'').toLowerCase();
 const LS_BOOKS='tomoatomo_books_v1';
 function booksCache(){try{return JSON.parse(localStorage.getItem(LS_BOOKS)||'{}');}catch(e){return{};}}
 function booksCacheHit(title){const h=booksCache()[C.normalizeTitle(title)];
- return h&&Date.now()-h.at<7*24*3600*1000?h.books:null;}
+ return h&&Date.now()-h.at<7*24*3600*1000&&h.books&&h.books.length?h.books:null;}
+function booksCachePartial(title){const h=booksCache()[C.normalizeTitle(title)];
+ return !!(h&&h.partial&&Date.now()-h.at<7*24*3600*1000);}
+function writeBooksCache(key,books,partial){
+ try{const c=booksCache();
+  c[key]={at:Date.now(),partial:!!partial,
+   books:books.slice(0,400).map(b=>({...b,coverCandidates:(b.coverCandidates||[]).slice(0,2)}))};
+  const keys=Object.keys(c);if(keys.length>25)delete c[keys[0]];
+  localStorage.setItem(LS_BOOKS,JSON.stringify(c));}catch(e){}}
 const bookJobs=new Map(); // título -> promesa en curso (precarga y selector comparten)
 function bookEditions(title,onStage){
  const key=C.normalizeTitle(title);
  const cached=booksCacheHit(title);
- if(cached){if(onStage)onStage(cached,true);return Promise.resolve(cached);}
+ if(cached&&!booksCachePartial(title)){if(onStage)onStage(cached,true);return Promise.resolve(cached);}
  if(bookJobs.has(key)){const job=bookJobs.get(key);
   if(onStage)job.then(b=>onStage(b,true),()=>{});return job;}
  const stage1=[title,title+' omnibus',title+' 3 en 1',
@@ -395,21 +438,33 @@ function bookEditions(title,onStage){
   ...['Norma Editorial','Ivrea','Panini','VIZ','Glénat'].map(p=>'title:"'+title+'" publisher:"'+p+'"')];
  const seen=new Set();let books=[];
  const add=list=>{books=books.concat(list
+  .filter(b=>!/color walk|art ?book|guide ?book|data ?book|fan ?book|illustration/i.test(b.title+' '+(b.subtitle||'')))
   .filter(b=>C.normalizeTitle(b.title).includes(C.normalizeTitle(C.stripEditionWords(title)).split(' ').slice(0,2).join(' ')))
   .filter(b=>{const k=C.normalizeTitle(b.title)+'|'+(b.publisher||'')+'|'+(b.isbn||'');
    if(seen.has(k))return false;seen.add(k);return true;}));};
- const run=async queries=>{
-  const settled=await Promise.allSettled(queries.flatMap(q=>[searchOpenLibraryBooks(q),searchGoogleBooks(q)]));
-  settled.forEach(x=>{if(x.status==='fulfilled')add(x.value);});};
+ let anyOlOk=false;
+ const launch=(queries,pubLimit,genLimit)=>queries.flatMap(q=>[
+  searchOpenLibraryBooks(q,/publisher:/.test(q)?pubLimit:genLimit).then(list=>{anyOlOk=true;add(list);},()=>{}),
+  searchGoogleBooks(q).then(add,()=>{})]);
  const job=(async()=>{
-  await run(stage1);
-  if(onStage)onStage(books,false); // selector útil ya, sin esperar al resto
-  await run(stage2);
-  try{const c=booksCache();
-   c[key]={at:Date.now(),books:books.slice(0,400).map(b=>({...b,coverCandidates:(b.coverCandidates||[]).slice(0,2)}))};
-   const keys=Object.keys(c);if(keys.length>25)delete c[keys[0]];
-   localStorage.setItem(LS_BOOKS,JSON.stringify(c));}catch(e){}
-  if(onStage)onStage(books,true);
+  if(cached){books=cached.slice();
+   books.forEach(b=>seen.add(C.normalizeTitle(b.title)+'|'+(b.publisher||'')+'|'+(b.isbn||'')));
+   if(onStage)onStage(books,false); // caché parcial al instante
+   await Promise.allSettled(launch(stage2,100,60));
+  }else{
+   // Todas las consultas a la vez (antes tanda2 esperaba a tanda1 y el
+   // selector «completo» tardaba ~5 s); se pinta en cuanto llega la
+   // tanda clave y se completa por detrás.
+   const p1=launch(stage1,100,60),p2=launch(stage2,100,60);
+   await Promise.allSettled(p1);
+   if(anyOlOk)writeBooksCache(key,books,true); // si cierra ahora, ya hay algo guardado
+   if(onStage)onStage(books,false); // selector útil ya, sin esperar al resto
+   await Promise.allSettled(p2);
+  }
+  // Si Open Library no respondió ni una vez NO se cachea el vacío: antes
+  // quedaba guardado 7 días y el selector salía pobre aunque volviera la red.
+  if(anyOlOk)writeBooksCache(key,books,false);
+  if(onStage)onStage(books,true,anyOlOk||books.length>0);
   return books;
  })();
  bookJobs.set(key,job);
@@ -463,7 +518,12 @@ async function ensureMangaBaka(m){
  applyEditionCache(m);
  if(rich())return true;
  try{
-  const found=await searchMangaBaka(m.title);
+  let found=[];
+  try{found=await searchMangaBaka(m.title);}catch(e){}
+  if(!found.some(x=>x.publishers?.length)){
+   try{const viaMatch=await matchMangaBaka(m.title);
+    if(viaMatch.some(x=>x.publishers?.length))found=viaMatch;}catch(e){}
+  }
   const exact=found.find(x=>C.normalizeTitle(x.title)===C.normalizeTitle(m.title))
    ||found.find(x=>C.normalizeTitle(C.stripEditionWords(x.title))===C.normalizeTitle(C.stripEditionWords(m.title)))
    ||found[0];
@@ -487,11 +547,18 @@ async function chooseEdition(m,wishlist){
  // los catálogos de libros, en paralelo. Antes esperaba en serie a
  // MangaBaka (con reintentos) y después a 11 consultas de libros.
  applyEditionCache(m);
+ const seq=++editionSeq;
  let books=booksCacheHit(m.title)||[];
- let bakaDone=false,bakaOk=!!(m.publishers&&m.publishers.length),booksDone=!!books.length;
- let closed=false;
+ let bakaDone=false,bakaOk=!!(m.publishers&&m.publishers.length),booksDone=!!books.length,booksOk=true;
+ let closed=false,opened=false;
  const render=()=>{
-  if(closed||$('#modal').classList.contains('hidden')){closed=true;return;}
+  if(seq!==editionSeq)return; // un selector viejo no pisa al nuevo
+  // OJO: en la primera pasada el modal aún está oculto porque todavía no
+  // se ha abierto; tratarlo como «cerrado por el usuario» dejaba el botón
+  // Añadir sin hacer nada (fallo v2.8: solo abría si el modal de idioma
+  // seguía abierto). Solo es cierre si ya se había abierto.
+  if(closed)return;
+  if(opened&&$('#modal').classList.contains('hidden')){closed=true;return;}
   let editions=C.mergeEditions(C.parsePublisherEditions(m.publishers||[]),
     C.editionsFromBooks(books),m);
   editions.forEach(e=>{if(e.editionKey!=='standard'&&!e.coverCandidates?.length){
@@ -504,26 +571,36 @@ async function chooseEdition(m,wishlist){
    ${imgTag(e.editionKey==='standard'?coverList(e.coverCandidates,m.cover,m.coverCandidates)
      :coverList(e.coverCandidates,e.cover,editionPlaceholder(m.title,e.name)),"")}<span>
    <h4>${esc(e.name)}${matchW(e)?' · la edición que buscabas':''}</h4>
-   <p>${e.totalVolumes?(e.source==='mangabaka'?e.totalVolumes+' tomos':'Al menos '+e.totalVolumes+' tomos localizados en catálogos; total por confirmar'):'Tomos por confirmar en las fuentes'}${e.language?' · '+esc(langName(e.language)):''}
+   <p>${e.totalVolumes?((e.source==='mangabaka'||e.exactTotal)?e.totalVolumes+(e.totalVolumes===1?' tomo':' tomos'):'Al menos '+e.totalVolumes+' tomos localizados en catálogos; total por confirmar'):'Tomos por confirmar en las fuentes'}${e.language?' · '+esc(langName(e.language)):''}
    ${e.volumesPerBook>1?' · cada libro reúne '+e.volumesPerBook+' tomos':''}</p>
    ${e.note?`<p>${esc(e.note)}</p>`:''}</span></button>`;};
   const searching=!bakaDone||!booksDone;
   openModal(`<h2>${icon('layers')} Elige edición</h2><p><b>${esc(m.title)}</b>
   ${wantedEdition?`· buscabas <b>${esc(wantedEdition.label)}</b>`:''}</p>
   ${searching?`<p class="muted">Buscando más ediciones en las fuentes… (${flat.length} de momento, puedes elegir ya)</p>`
-   :bakaOk?`<p class="muted">${flat.length} ediciones conocidas en las fuentes, agrupadas por idioma. El número de tomos lo dan las bases de datos según la edición; si la serie sigue, la app lo actualiza sola.</p>`
-   :`<p class="warn">MangaBaka, la fuente de editoriales, no respondió. Estas ${flat.length} ediciones salen de catálogos de libros y los totales pueden quedarse cortos. <button id="retryEditions">Reintentar</button></p>`}
+   :bakaOk?`<p class="muted">${flat.length} ${flat.length===1?'edición conocida':'ediciones conocidas'} en las fuentes, agrupadas por idioma.${booksOk?'':' Los catálogos de libros no respondieron: puede faltar alguna edición o portada.'} El número de tomos lo dan las bases de datos según la edición; si la serie sigue, la app lo actualiza sola.</p>`
+   :`<p class="warn">MangaBaka, la fuente de editoriales, no respondió. ${flat.length===1?'Esta edición sale':'Estas '+flat.length+' ediciones salen'} de catálogos de libros y los totales pueden quedarse cortos. <button id="retryEditions">Reintentar</button></p>`}
   ${groups.map(g=>`<h3 class="ed-group">${esc(g.label)} <small>(${g.editions.length})</small></h3>`+
     g.editions.map(edBtn).join('')).join('')}`);
+  opened=true;
+  const card=document.querySelector('.modal-card');
+  if(card&&render._scroll)card.scrollTop=render._scroll;
+  if(card)card.onscroll=()=>{render._scroll=card.scrollTop;};
   document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{closed=true;addSeries(m,flat[+b.dataset.ed],wishlist,books);});
   const retry=document.getElementById('retryEditions');
   if(retry)retry.onclick=()=>chooseEdition(m,wishlist);
  };
  render();
  const jobs=[];
- if(!bakaOk)jobs.push(ensureMangaBaka(m).then(ok=>{bakaOk=ok;}).catch(()=>{}).finally(()=>{bakaDone=true;render();}));
+ if(!bakaOk)jobs.push(ensureMangaBaka(m).then(async ok=>{
+   bakaOk=ok;
+   if(!ok&&!closed){ // un reintento con calma: la ráfaga de la búsqueda
+    await sleep(3000); // puede haber chocado con el límite de MangaBaka
+    if(!closed){bakaOk=await ensureMangaBaka(m).catch(()=>false);}
+   }
+  }).catch(()=>{}).finally(()=>{bakaDone=true;render();}));
  else bakaDone=true;
- if(!booksDone)jobs.push(bookEditions(m.title,(b,done)=>{books=b;if(done)booksDone=true;render();}).catch(()=>{booksDone=true;render();}));
+ if(!booksDone)jobs.push(bookEditions(m.title,(b,done,ok)=>{books=b;if(done){booksDone=true;booksOk=ok!==false;}render();}).catch(()=>{booksDone=true;booksOk=false;render();}));
  render();
  await Promise.allSettled(jobs);
 }
@@ -678,13 +755,20 @@ async function repairSavedSeries(){
 }
 
 /* ---------- Ficha y tomos ---------- */
-$('#detailClose').onclick=()=>{$('#detail').classList.add('hidden');currentId=null;renderLibrary();};
-function openDetail(id){currentId=id;renderDetail();$('#detail').classList.remove('hidden');$('#detail').scrollTop=0;
+$('#detailClose').onclick=closeDetail;
+function openDetail(id){const wasHidden=$('#detail').classList.contains('hidden');
+ currentId=id;saveNav();renderDetail();$('#detail').classList.remove('hidden');$('#detail').scrollTop=0;
+ if(wasHidden)overlayOpened();
  const s=current();if(s&&(needsRepair(s)||Date.now()-(s.lastRefreshAt||0)>24*3600*1000))refreshSeries(s,false);}
 function current(){return state.series.find(s=>s.id===currentId);}
 const stateLabel=v=>['Sin marcar','Obtenido','Obtenido y leído'][v];
 const stateIcon=v=>['bookmark','check','book'][v];
+const parsePriceEs=v=>{const n=parseFloat(String(v||'').trim().replace(/\s/g,'').replace(',','.'));return isFinite(n)&&n>0?Math.round(n*100)/100:0;};
 const fmtEur=n=>Number(n||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const genreEs=g=>({Action:'Acción',Adventure:'Aventura',Comedy:'Comedia',Drama:'Drama',Fantasy:'Fantasía',
+ Horror:'Terror',Mystery:'Misterio',Romance:'Romance','Sci-Fi':'Ciencia ficción','Science Fiction':'Ciencia ficción',
+ 'Slice of Life':'Vida cotidiana',Sports:'Deportes',Supernatural:'Sobrenatural',Thriller:'Suspense',
+ Psychological:'Psicológico',Historical:'Histórico',Mecha:'Mecha',Music:'Música',School:'Escolar'}[g]||g);
 const kindLabel=k=>({'oferta':'Oferta','segunda-mano':'Segunda mano'}[k]||'');
 function renderDetail(){
  const s=current();if(!s)return;
@@ -692,17 +776,17 @@ function renderDetail(){
  $('#detailBody').innerHTML=`<div class="detail-inner">
  <div class="detail-head">${imgTag(displayCovers(s),"")}
  <div>${originBadge(s.origin)}<span class="badge">${esc(statusEs(s.status))}</span>
- ${s.year?`<span class="badge">${s.year}</span>`:''}${s.score?`<span class="badge">${icon('star')} ${s.score}</span>`:''}
+ ${s.year?`<span class="badge">${esc(s.year)}</span>`:''}${s.score?`<span class="badge">${icon('star')} ${esc(s.score)}</span>`:''}
  <h2 style="margin:8px 0">${esc(s.title)}</h2>
  ${s.editionName?`<p class="edition" style="color:#ffb703;font-weight:700">${icon('layers')} ${esc(s.editionName)}</p>`:''}
- ${s.originalTitle&&s.originalTitle!==s.title?`<p class="muted">${esc(s.originalTitle)}</p>`:''}
+ ${s.originalTitle&&C.normalizeTitle(s.originalTitle)!==C.normalizeTitle(s.title)?`<p class="muted">${esc(s.originalTitle)}</p>`:''}
  ${s.authors.length?`<p class="muted">${icon('pen')} ${esc(s.authors.join(', '))}</p>`:''}
- <p>${s.genres.map(g=>`<span class="badge">${esc(g)}</span>`).join(' ')}</p>
+ <p>${s.genres.map(g=>`<span class="badge">${esc(genreEs(g))}</span>`).join(' ')}</p>
  <div class="stars">${[1,2,3,4,5].map(n=>`<button data-star="${n}" class="${s.rating>=n?'on':''}" aria-label="${n} estrellas">${icon('star')}</button>`).join('')}</div>
  </div></div>
  <div id="synopsisBox"></div>
  <div class="bar"><i style="width:${st.pctOwned}%"></i></div>
- <p><b>${st.owned}/${st.total}</b> tomos obtenidos (${st.pctOwned}%) · <b>${st.read}</b> leídos
+ <p>${st.total?`<b>${st.owned}/${st.total}</b> tomos obtenidos (${st.pctOwned}%) · <b>${st.read}</b> leídos`:'<b>Tomos por confirmar</b> en las fuentes todavía'}
  ${miss?`· te falta el <b>${miss}</b>`:''}${unread?`· siguiente por leer: <b>${unread}</b>`:''}
  ${st.complete?`· ${icon('trophy')} ¡Colección completa!`:''}</p>
  ${C.seriesSpent(s).spent?`<p class="muted">Invertido en esta serie: <b>${fmtEur(C.seriesSpent(s).spent)}</b>${C.seriesSpent(s).saved?` · ahorrado ${fmtEur(C.seriesSpent(s).saved)} en ofertas/segunda mano`:''}</p>`:''}
@@ -724,7 +808,7 @@ function renderDetail(){
   <label>Marcar como<select id="rangeState"><option value="1">Obtenidos</option><option value="2">Obtenidos y leídos</option><option value="0">Sin marcar</option></select></label>
   <button class="primary" id="rangeApply">Aplicar rango</button></div>
  <div class="row">
-  <label style="flex:1">Precio habitual por tomo (€)<input id="priceInput" type="number" min="0" step="0.01" value="${s.pricePerVolume||''}">
+  <label style="flex:1">Precio habitual por tomo (€)<input id="priceInput" type="text" inputmode="decimal" value="${s.pricePerVolume?String(s.pricePerVolume).replace('.',','):''}">
   <small class="muted">Se usa en los tomos sin precio propio. Si uno te costó distinto (oferta, segunda mano…), ponle su precio en la ficha del tomo (botón ⓘ).</small></label>
  </div>
  <div class="row" style="margin-top:10px">
@@ -737,23 +821,32 @@ function renderDetail(){
  </div>`;
  synopsisHtml(s.synopsis,'synopsisText').then(html=>{const box=$('#synopsisBox');if(box){box.innerHTML=html;fillSynopsis(s.synopsis,'synopsisText');}});
  const touch=()=>{s.updatedAt=Date.now();save();renderDetail();};
- const setVol=(i,val)=>{s.volumes[i]=val;if(val===2){s.lastReadAt=Date.now();
-   s.readLog=[...(s.readLog||[]),{at:Date.now(),vol:i+1}].slice(-500);}touch();};
+ const setVol=(i,val)=>{const prev=s.volumes[i];s.volumes[i]=val;
+   if(val===2&&prev!==2){s.lastReadAt=Date.now();
+   s.readLog=[...(s.readLog||[]).filter(r=>r.vol!==i+1),{at:Date.now(),vol:i+1}].slice(-500);}touch();};
  document.querySelectorAll('[data-vol]').forEach(b=>b.onclick=()=>{const i=+b.dataset.vol;setVol(i,C.cycleState(s.volumes[i]));});
  document.querySelectorAll('[data-volinfo]').forEach(b=>b.onclick=()=>openVolume(s,+b.dataset.volinfo,setVol));
  document.querySelectorAll('[data-extra]').forEach(b=>b.onclick=()=>{const e=s.extras[+b.dataset.extra];
   e.state=C.cycleState(e.state);if(e.state===2)s.lastReadAt=Date.now();touch();});
  document.querySelectorAll('[data-star]').forEach(b=>b.onclick=()=>{s.rating=s.rating===+b.dataset.star?0:+b.dataset.star;touch();});
- $('#rangeApply').onclick=()=>{C.applyRange(s,+$('#rangeFrom').value,+$('#rangeTo').value,+$('#rangeState').value);
-  if(+$('#rangeState').value===2)s.lastReadAt=Date.now();touch();toast('Rango aplicado');};
- $('#priceInput').onchange=e=>{s.pricePerVolume=Math.max(0,parseFloat(e.target.value)||0);save();};
+ $('#rangeApply').onclick=()=>{const from=parseInt($('#rangeFrom').value,10),to=parseInt($('#rangeTo').value,10),
+   val=+$('#rangeState').value;
+  if(!isFinite(from)||!isFinite(to)||from<1||to<1||from>s.volumes.length||to>s.volumes.length){
+   toast('Rango no válido: escribe tomos entre 1 y '+s.volumes.length);return;}
+  const a=Math.min(from,to),b=Math.max(from,to);
+  if(val===2){s.lastReadAt=Date.now();
+   for(let n=a;n<=b;n++)if(s.volumes[n-1]!==2)
+    s.readLog=[...(s.readLog||[]).filter(r=>r.vol!==n),{at:Date.now(),vol:n}].slice(-500);}
+  C.applyRange(s,from,to,val);touch();toast('Rango aplicado: tomos '+a+'–'+b);};
+ $('#priceInput').onchange=e=>{s.pricePerVolume=parsePriceEs(e.target.value);save();renderDetail();};
  $('#noteInput').onchange=e=>{s.note=e.target.value;save();};
  $('#refreshBtn').onclick=()=>refreshSeries(s,true);
  $('#addExtra').onclick=()=>{const name=prompt('Nombre del especial (ej. «Guía oficial», «Tomo 0»)');
   if(name){s.extras.push({name,state:0});touch();}};
  $('#toggleWish').onclick=()=>{s.wishlist=!s.wishlist;touch();};
  $('#deleteSeries').onclick=()=>{if(confirm(`¿Eliminar «${s.title}» de tu colección?`)){
-  state.series=state.series.filter(x=>x.id!==s.id);save();$('#detail').classList.add('hidden');renderLibrary();toast('Serie eliminada');}};
+  state.series=state.series.filter(x=>x.id!==s.id);save();
+  closeDetail();toast('Serie eliminada');}};
 }
 function openVolume(s,n,setVol){
  const meta=s.volumeMeta?.[n]||{},v=s.volumes[n-1],coverKind=s.volumeCoverKind?.[n]||'';
@@ -765,14 +858,14 @@ function openVolume(s,n,setVol){
  ${coverKind==='edition-nearest'?'<p class="muted">Portada mostrada: la más cercana localizada de esta misma edición.</p>':''}
  ${meta.title?`<p class="muted">${esc(meta.title)}</p>`:''}
  ${meta.publisher?`<p>Editorial: ${esc(meta.publisher)}</p>`:''}
- ${meta.year?`<p>Año: ${meta.year}</p>`:''}
+ ${meta.year?`<p>Año: ${esc(meta.year)}</p>`:''}
  ${meta.isbn?`<p>ISBN: ${esc(meta.isbn)}</p>`:''}
  </div></div>
  <div class="statebtns">${[0,1,2].map(x=>`<button data-setvol="${x}" class="${v===x?'on'+x:''}">${icon(stateIcon(x))} ${stateLabel(x)}</button>`).join('')}</div>
  <div class="pricebox">
   <label>Lo que te costó este tomo (€)
-   <input id="volPrice" type="number" min="0" step="0.01" inputmode="decimal"
-    value="${info.custom?info.price:''}" placeholder="${s.pricePerVolume?fmtEur(s.pricePerVolume)+' (habitual)':'Sin precio'}"></label>
+   <input id="volPrice" type="text" inputmode="decimal"
+    value="${info.custom?String(info.price).replace('.',','):''}" placeholder="${s.pricePerVolume?fmtEur(s.pricePerVolume)+' (habitual)':'Sin precio'}"></label>
   <label>Tipo de compra
    <select id="volPriceKind">
     <option value="" ${info.kind===''?'selected':''}>Normal</option>
@@ -789,7 +882,7 @@ function openVolume(s,n,setVol){
  document.querySelectorAll('[data-setvol]').forEach(b=>b.onclick=()=>{closeModal();setVol(n-1,+b.dataset.setvol);});
  $('#volPriceSave').onclick=()=>{
   const raw=$('#volPrice').value.trim(),kind=$('#volPriceKind').value;
-  const price=raw===''?Number(s.pricePerVolume)||0:Math.max(0,parseFloat(raw)||0);
+  const price=raw===''?Number(s.pricePerVolume)||0:parsePriceEs(raw);
   if(!s.volumePrices)s.volumePrices={};
   if(price>0)s.volumePrices[n]={price:Math.round(price*100)/100,kind};
   else delete s.volumePrices[n];
@@ -804,7 +897,7 @@ function openVolume(s,n,setVol){
 function renderSummary(){
  const s=C.summary(state.series);
  const card=(v,l)=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`;
- $('#summaryCards').innerHTML=card(s.series,'series en tu estantería')+card(s.owned,'tomos obtenidos')+
+ $('#summaryCards').innerHTML=card(s.series,s.series===1?'serie en tu estantería':'series en tu estantería')+card(s.owned,'tomos obtenidos')+
   card(s.read,'tomos leídos')+card(s.pending,'tomos que te faltan')+card(s.unreadOwned,'en casa sin leer')+
   card(s.pctOwned+'%','de la colección')+card(s.completeSeries,'series completas')+card(s.wishlist,'en deseos')+
   card(s.readThisMonth,'leídos este mes')+(s.spent?card(fmtEur(s.spent),'invertido en tomos obtenidos'):'')+
@@ -834,16 +927,22 @@ $('#googleKey').onchange=e=>{settings.googleKey=e.target.value.trim();saveSettin
 $('#exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({app:'tomo-a-tomo',version:2,
  exportedAt:new Date().toISOString(),series:state.series},null,2)],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tomo-a-tomo-copia.json';a.click();
- URL.revokeObjectURL(a.href);$('#backupStatus').textContent='Copia exportada con '+state.series.length+' series.';};
+ URL.revokeObjectURL(a.href);$('#backupStatus').textContent='Copia exportada con '+state.series.length+(state.series.length===1?' serie.':' series.');};
 $('#importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
  try{const s=C.sanitizeBackup(JSON.parse(await f.text()));if(!s.valid)throw new Error('formato');
-  if(!confirm(`La copia trae ${s.series.length} series. ¿Sustituir tu colección actual?`))return;
-  state.series=s.series;save();renderLibrary();toast('Copia importada');
+  if(!confirm(`La copia trae ${s.series.length} ${s.series.length===1?'serie':'series'}. ¿Sustituir tu colección actual?`))return;
+  state.series=s.series;closeDetail();
+  save();renderLibrary();toast('Copia importada');
  }catch(err){toast('Ese archivo no es una copia válida');}};
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;$('#installBtn').classList.remove('hidden');});
 $('#installBtn').onclick=async()=>{if(deferredInstall){deferredInstall.prompt();deferredInstall=null;}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 syncSettings();renderLibrary();askLanguage();repairSavedSeries();
+// Recargar te deja donde estabas: misma pestaña y misma serie abierta.
+try{const nav=JSON.parse(localStorage.getItem(LS_NAV)||'{}');
+ if(nav.view&&nav.view!=='library'&&document.querySelector('#view-'+nav.view))show(nav.view);
+ if(nav.openId&&state.series.some(x=>x.id===nav.openId))openDetail(nav.openId);
+}catch(e){}
 /* ---------- Cuenta y nube (Firebase, opcional) ---------- */
 function renderCloud(st){
  const box=$('#cloudBox');if(!box)return;
