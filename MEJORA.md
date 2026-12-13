@@ -49,3 +49,10 @@ portadas por tomo, estadísticas por año, compartir estantería.
 - Resumen e inversión suman precios reales solo de tomos obtenidos; tarjeta de ahorro
   frente al precio habitual y de tomos de oferta/segunda mano. Datos compatibles.
 - Marca v2.1, caché tomo-a-tomo-v2-1.
+
+## v2.2 · 13 dic 2026 (local, sin subir)
+- Causa raíz de «sin imágenes» al buscar One Piece: la portada de MangaBaka se construía desde `url_template` como `cdn.mangabaka.org/plain/w300/<...>.jpg`, que devuelve 404 (verificado). Como MangaBaka era la primera fuente y la fusión conservaba su portada, todas las tarjetas heredaban la URL rota y el `onerror` las ocultaba.
+- Arreglo: portada MangaBaka desde `x250`/`x150`/`raw` (200 image/jpeg verificados con referer de github.io y sin referer); cada serie guarda `coverCandidates` con las portadas de todas las fuentes y cada imagen prueba la siguiente automáticamente si una falla (`imgFallback`), con placeholder SVG original solo al final y `referrerpolicy="no-referrer"`. Aplica a resultados, tendencias (con respaldo MangaBaka si Jikan falla), ediciones, estantería, continuar leyendo, ficha, tomos, ficha de tomo y resumen. Las URL rotas ya guardadas se reparan al cargar decodificando el segmento base64 a la URL real, y al actualizar datos se refresca la portada desde MangaBaka.
+- Idioma: fuera «Español (recomendado)»; el selector es «Idioma de las sinopsis» sin recomendar ninguno. La primera edición ya no se etiqueta «recomendada», solo «la edición que buscabas» cuando aplica.
+- Marca v2.2, caché tomo-a-tomo-v2-2. Datos compatibles (campo opcional nuevo `coverCandidates`).
+- Verificado: sintaxis node, lógica core, URLs finales One Piece 200 en MangaBaka x250/raw, Kitsu, Open Library y MAL. AniList/MangaDex/Jikan no respondieron desde este entorno (403/challenge/timeout); sus portadas quedan como respaldo en la cadena, no como única opción.
