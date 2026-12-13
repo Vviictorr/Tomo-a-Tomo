@@ -1408,7 +1408,11 @@ try{const nav=JSON.parse(localStorage.getItem(LS_NAV)||'{}');
 function renderCloud(st){
  const box=$('#cloudBox');if(!box)return;
  if(!st.configured){box.innerHTML=`<p>De momento tu colección vive solo en este dispositivo. El inicio de sesión y el guardado en la nube están preparados: falta conectar el proyecto de Firebase de Tomo a Tomo (pasos en FIREBASE.md del repo). En cuanto se conecte, aquí podrás entrar con Google o correo y tu colección se guardará en la nube sin perder lo que ya tienes.</p>`;return;}
+ if(!st.ready){box.innerHTML=st.initError
+  ?`<p>No se pudo conectar con la cuenta (¿sin conexión?). Tu colección sigue guardada en este dispositivo; cierra y reabre la app para reintentarlo.</p>`
+  :`<p>Conectando con tu cuenta…</p>`;return;}
  if(st.user){box.innerHTML=`<p>Sesión iniciada como <b>${esc(st.user.email||st.user.name)}</b>. Tu colección se guarda en la nube y se fusiona con la de este dispositivo sin perder tomos marcados.</p>
+  ${st.syncError?`<p class="muted">Ojo: el último guardado en la nube no salió (${esc(st.syncError)}). Sigues guardando en este dispositivo y se reintentará con el siguiente cambio.</p>`:''}
   <div class="row"><button id="cloudOut">Cerrar sesión</button></div>`;
   $('#cloudOut').onclick=()=>TomoCloud.signOut();return;}
  box.innerHTML=`<p>Entra para guardar tu colección en la nube y tenerla en móvil y ordenador. Lo que ya tienes en este dispositivo se fusiona con tu cuenta, sin perder nada.</p>
@@ -1419,7 +1423,8 @@ function renderCloud(st){
    <div class="row"><button class="primary" type="submit">Entrar</button>
    <button type="button" id="cloudRegister">Crear cuenta</button></div>
    <p class="muted" id="cloudError"></p></form>`;
- const fail=e=>{$('#cloudError').textContent='No se pudo entrar: '+(e.message||e);};
+ const fail=e=>{const m={'auth/invalid-email':'ese correo no parece válido.','auth/user-not-found':'no hay cuenta con ese correo; pulsa «Crear cuenta».','auth/wrong-password':'contraseña incorrecta.','auth/invalid-credential':'correo o contraseña incorrectos.','auth/email-already-in-use':'ya hay cuenta con ese correo; pulsa «Entrar».','auth/weak-password':'la contraseña necesita al menos 6 caracteres.','auth/operation-not-allowed':'ese método de acceso aún no está activado en Firebase.','auth/unauthorized-domain':'este dominio aún no está autorizado en Firebase.','auth/popup-closed-by-user':'se cerró la ventana de Google antes de terminar.','auth/network-request-failed':'sin conexión, inténtalo de nuevo.'}[e.code];
+  $('#cloudError').textContent='No se pudo entrar: '+(m||e.message||e);};
  $('#cloudGoogle').onclick=()=>TomoCloud.signInGoogle().catch(fail);
  const creds=()=>{const fd=new FormData($('#cloudEmailForm'));return[fd.get('email'),fd.get('password')];};
  $('#cloudEmailForm').onsubmit=e=>{e.preventDefault();TomoCloud.signInEmail(...creds(),false).catch(fail);};

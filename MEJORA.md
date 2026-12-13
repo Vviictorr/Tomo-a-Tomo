@@ -508,3 +508,25 @@ Library no sirven muchas de sus portadas (Dandadan 21/22 exactas, 0
 imágenes), así que sale ficha numerada antes que una equivocada.
 
 Reintento de publicación v2.15 (2026-12-13): el despliegue de GitHub Pages falló por timeout transitorio; este commit lo relanza sin cambiar la app.
+
+## Ronda v2.16 (13 dic 2026): nube Firebase activada
+
+Víctor creó el proyecto Firebase «tomo-a-tomo» y pasó su configuración
+web; pegada en `cloud.js` (identificador público, como en sus otras
+apps). Cuenta con Google o correo/contraseña desde Ajustes, documento
+`users/{uid}` en Firestore, fusión local↔nube sin perder progreso
+(`mergeLibraries`: unión de series, estado mayor por tomo), guardado a
+los ~1,5 s de cada cambio con sesión y sin `volumeCoverCandidates` al
+subir. Sin sesión, todo sigue en local igual que v2.15.
+
+Endurecido al activar: si el SDK no carga el panel lo dice en vez de
+enseñar botones muertos; si la lectura o el guardado en Firestore
+fallan (sin red o reglas sin publicar) el panel avisa en vez de callar;
+Google cae a redirección si la ventana emergente se bloquea; errores
+de acceso traducidos al español. Marca «Tomo a Tomo v2.16 · 13 dic
+2026», caché `tomo-a-tomo-v2-16`. Pendiente de Víctor en su consola:
+activar Google y correo en Authentication, autorizar
+`vviictorr.github.io`, crear Firestore en producción (Europa) y
+publicar las reglas solo-dueño de FIREBASE.md. Login real sin probar
+(no se crean cuentas basura en su proyecto). Sin subir al repo hasta
+su visto bueno.

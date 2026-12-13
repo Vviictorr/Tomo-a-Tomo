@@ -1,25 +1,21 @@
-# Tomo a Tomo — activar cuenta y guardado en la nube
+# Tomo a Tomo — cuenta y guardado en la nube (activado en v2.16)
 
-El código ya está listo (`cloud.js` + panel en Ajustes). Falta solo crear el
-proyecto de Firebase y pegar su configuración. Sin eso, la app sigue
-funcionando en local como hasta ahora, sin cuenta.
+Víctor creó el proyecto «tomo-a-tomo» el 13 dic 2026 y su configuración
+web ya está pegada en `cloud.js` (v2.16, en local hasta su visto bueno
+para subir). Sin sesión, la app sigue funcionando en local como siempre.
 
-## Lo que tiene que hacer Víctor en Firebase Console (una vez, ~5 min)
+## Estado de los pasos en Firebase Console
 
-1. Entra en https://console.firebase.google.com y pulsa **«Crear un proyecto»**.
-   Nombre: `tomo-a-tomo`. Google Analytics: puedes desactivarlo.
-2. En el proyecto, pulsa el icono **web `</>`** («Añadir app») y registra la
-   app con el apodo `Tomo a Tomo`. No hace falta Firebase Hosting.
-   Te enseñará un bloque `firebaseConfig = { apiKey: ..., authDomain: ... }`:
-   **copia ese bloque entero y pásaselo a Faustino** (o pégalo en `cloud.js`
-   sustituyendo `const TOMO_FIREBASE_CONFIG = null;`).
-3. Menú **Authentication → Comenzar → Sign-in method**: activa
+1. ✅ Proyecto `tomo-a-tomo` creado.
+2. ✅ App web registrada y `firebaseConfig` pasado a Faustino y pegado
+   en `cloud.js`.
+3. ⏳ Menú **Authentication → Comenzar → Sign-in method**: activa
    **Google** y **Correo electrónico/contraseña**.
-4. En **Authentication → Settings → Authorized domains** (dominios
+4. ⏳ En **Authentication → Settings → Authorized domains** (dominios
    autorizados), añade `vviictorr.github.io` (localhost ya viene).
-5. Menú **Firestore Database → Crear base de datos**: modo **producción**,
+5. ⏳ Menú **Firestore Database → Crear base de datos**: modo **producción**,
    ubicación **eur3 (europe-west)** o la europea que salga.
-6. En **Firestore → Reglas**, pega estas reglas y pulsa **Publicar**
+6. ⏳ En **Firestore → Reglas**, pega estas reglas y pulsa **Publicar**
    (cada usuario solo puede leer/escribir su propio documento; nadie puede
    tocar la colección de otro, y publicar reglas no borra ningún dato):
 
@@ -34,8 +30,10 @@ service cloud.firestore {
 }
 ```
 
-7. Avisa a Faustino con el `firebaseConfig` del paso 2 y se sube la versión
-   con la nube activada.
+7. Cuando los pasos 3-6 estén hechos y Víctor dé el visto bueno, se
+   sube la v2.16 y prueba el login real (no se crean cuentas de prueba
+   en su proyecto). Si algo de la consola falta, la app lo dice en el
+   panel de Ajustes en español en vez de fallar en silencio.
 
 ## Cómo se guarda
 
