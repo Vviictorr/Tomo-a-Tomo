@@ -1,5 +1,28 @@
 # Tomo a Tomo — rondas
 
+## v2.7 · 13 dic 2026 (local, sin subir)
+- Causa del fallo en Brave y Chrome: MangaBaka v1 devolvía ~300 KB por
+  búsqueda (tags/relationships enormes) y su límite de búsqueda es
+  30/min con ráfaga 5; la app además lanzaba 8 búsquedas para tendencias.
+  La respuesta no llegaba / 429 y el selector salía solo con Open Library.
+- Arreglo: MangaBaka **v2** (~21 KB), match exacto para ediciones,
+  tendencias sin MangaBaka, debounce 650 ms, 2 intentos con espera.
+- Jikan sustituido por Tenrai (misma forma, CORS *, responde) con Jikan
+  de respaldo. AniList/MangaDex devuelven 403 desde el entorno de prueba
+  y MangaDex no manda CORS: quedan como respaldo, nunca bloquean.
+- Sin MangaBaka: Open Library con consultas estructuradas por editorial
+  y límite 100 (One Piece Planeta: al menos 99 tomos localizados frente
+  a 2 antes; Naruto Planeta 72 y 3 en 1 24).
+- Verificado en Chromium real (Playwright, UA Chrome Windows) sirviendo
+  la app local y enrutando las APIs reales: One Piece 13 ediciones
+  (Planeta 114 / 3 en 1 15), Naruto 15 (72/24), Fairy Tail Norma 63,
+  Berserk Dark Horse 42 / omnibus 14, Solo Leveling Norma 15,
+  Martial Peak 2 ediciones sin total en fuentes. Con MangaBaka
+  bloqueado a propósito: One Piece 7 ediciones con aviso y Naruto 11.
+  No se pudo probar en Brave/Chrome de Víctor ni en el navegador cloud
+  (sin salida directa); Chromium local sí, con red real vía proxy.
+- Marca v2.7, caché tomo-a-tomo-v2-7.
+
 ## v2.6 · 13 dic 2026 (local, sin subir)
 - Captura de Víctor: selector One Piece con solo 4 ediciones y «2 tomos
   conocidos» en Planeta normal; atrás «1 fuentes». Causa: solo respondió

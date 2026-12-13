@@ -159,19 +159,41 @@ function renderLibrary(){
 }
 
 /* ---------- Fuentes de catálogo ---------- */
-const bakaCovers=c=>coverList(c?.x250?.x1,c?.x250?.x2,c?.x150?.x1,c?.raw?.url);
+const bakaCovers=c=>coverList(c?.x250?.x1||c?.x250,c?.x350,c?.x250?.x2,c?.x150?.x1||c?.x150,c?.raw?.url||c?.raw);
 async function searchMangaBaka(q,signal){
- const d=await fetchJson('https://api.mangabaka.org/v1/series/search?q='+encodeURIComponent(q)+'&limit=5',{_signal:signal},12000);
- return (d.data||[]).filter(m=>['manga','manhwa','manhua'].includes(m.type)).map(m=>({
-  source:'mangabaka',sourceId:m.id,title:m.title,originalTitle:m.native_title||'',
+ // v2: ~21 KB frente a ~300 KB de v1 (tags/relationships enormes). Con v1
+ // la respuesta no llegaba en el navegador de Víctor (timeout/rate-limit:
+ // búsqueda 30/min, ráfaga 5) y el selector salía solo con libros.
+ const d=await fetchJson('https://api.mangabaka.org/v2/series/search?q='+encodeURIComponent(q)+'&limit=10',{_signal:signal},12000);
+ return (d.data||[]).filter(m=>['manga','manhwa','manhua'].includes(m.type)).map(m=>{
+  const titles=m.titles||[];
+  const pick=langs=>{for(const l of langs){const t=titles.find(x=>x.language===l&&x.is_primary)||titles.find(x=>x.language===l);if(t)return t.title;}return '';};
+  return {
+  source:'mangabaka',sourceId:m.id,title:m.title||pick(['en','es','ja-Latn'])||pick(titles.map(t=>t.language)),
+  originalTitle:m.native_title||pick(['ja','ko','zh']),
   origin:m.type==='manhwa'?'KR':m.type==='manhua'?'CN':'JP',
   cover:bakaCovers(m.cover)[0]||'',coverCandidates:bakaCovers(m.cover),
   synopsis:(m.description||'').replace(/<[^>]+>/g,''),status:m.status,
   totalVolumes:parseInt(m.final_volume)||0,chapters:parseInt(m.total_chapters)||null,
   genres:(m.genres||[]).map(g=>typeof g==='string'?g:g.name).filter(Boolean),
-  score:m.rating?Math.round(m.rating)/10:null,year:m.year,
+  score:m.rating?Math.round(m.rating)/10:null,year:m.year||(m.published?.start_date?Number(String(m.published.start_date).slice(0,4)):null),
   authors:[...(m.authors||[]),...(m.artists||[])].map(a=>typeof a==='string'?a:a.name).filter(Boolean).slice(0,4),
-  publishers:m.publishers||[]}));
+  publishers:m.publishers||[]};});
+}
+async function matchMangaBaka(q){
+ const d=await fetchJson('https://api.mangabaka.org/v2/series/match?q='+encodeURIComponent(q),{},12000);
+ const list=(d.data||[]).filter(m=>['manga','manhwa','manhua'].includes(m.type));
+ if(!list.length)return[];
+ // reutiliza el mapeo de search sobre la respuesta ya descargada
+ const keep=window.__bakaMatch;window.__bakaMatch=list;
+ const mapped=list.map(m=>{const titles=m.titles||[];
+  const pick=langs=>{for(const l of langs){const t=titles.find(x=>x.language===l&&x.is_primary)||titles.find(x=>x.language===l);if(t)return t.title;}return '';};
+  return{source:'mangabaka',sourceId:m.id,title:m.title||pick(['en','es','ja-Latn']),
+   origin:m.type==='manhwa'?'KR':m.type==='manhua'?'CN':'JP',
+   cover:bakaCovers(m.cover)[0]||'',coverCandidates:bakaCovers(m.cover),
+   synopsis:(m.description||'').replace(/<[^>]+>/g,''),status:m.status,
+   totalVolumes:parseInt(m.final_volume)||0,publishers:m.publishers||[]};});
+ window.__bakaMatch=keep;return mapped;
 }
 async function searchAniList(q,origin,signal){
  const query=`query($search:String,$country:CountryCode){Page(page:1,perPage:15){media(search:$search,type:MANGA,countryOfOrigin:$country,sort:SEARCH_MATCH){id title{romaji english native} countryOfOrigin format status volumes chapters description(asHtml:false) coverImage{large} genres averageScore startDate{year} staff(perPage:3){edges{node{name{full}}}}}}}`;
@@ -184,7 +206,8 @@ async function searchAniList(q,origin,signal){
 }
 async function searchJikan(q,origin,signal){
  const type={JP:'manga',KR:'manhwa',CN:'manhua'}[origin];
- const d=await fetchJson('https://api.jikan.moe/v4/manga?limit=15&order_by=members&sort=desc&q='+encodeURIComponent(q)+(type?'&type='+type:''),{_signal:signal},6000);
+ let d;try{d=await fetchJson('https://api.tenrai.org/v1/manga?limit=15&order_by=members&sort=desc&q='+encodeURIComponent(q)+(type?'&type='+type:''),{_signal:signal},8000);}
+ catch(e){d=await fetchJson('https://api.jikan.moe/v4/manga?limit=15&order_by=members&sort=desc&q='+encodeURIComponent(q)+(type?'&type='+type:''),{_signal:signal},6000);}
  return (d.data||[]).map(m=>({source:'jikan',sourceId:m.mal_id,title:m.title_english||m.title,originalTitle:m.title_japanese||'',
   origin:m.type==='Manhwa'?'KR':m.type==='Manhua'?'CN':'JP',cover:m.images?.jpg?.large_image_url||'',
   synopsis:m.synopsis||'',status:m.status,totalVolumes:m.volumes||0,chapters:m.chapters,
@@ -216,7 +239,7 @@ async function searchKitsu(q,signal){
 }
 async function searchOpenLibraryBooks(q){
  const fields='key,title,subtitle,publisher,first_publish_year,cover_i,isbn,language,author_name';
- const d=await fetchJson('https://openlibrary.org/search.json?limit=40&fields='+fields+'&q='+encodeURIComponent(q),{},6000);
+ const d=await fetchJson('https://openlibrary.org/search.json?limit=100&fields='+fields+'&q='+encodeURIComponent(q),{},10000);
  return (d.docs||[]).map(doc=>({source:'openlibrary',title:doc.title,subtitle:doc.subtitle||'',
   publisher:(doc.publisher||[])[0]||'',publishers:doc.publisher||[],year:doc.first_publish_year,
   cover:doc.cover_i?`https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`:'',
@@ -304,14 +327,14 @@ $('#originChips').addEventListener('click',e=>{const b=e.target.closest('[data-o
  const q=$('#searchInput').value.trim();if(q)doSearch(q);});
 $('#searchForm').onsubmit=e=>{e.preventDefault();const q=$('#searchInput').value.trim();if(q)doSearch(q);};
 $('#searchInput').addEventListener('input',e=>{clearTimeout(searchTimer);const q=e.target.value.trim();
- if(q.length<3)return;searchTimer=setTimeout(()=>doSearch(q),350);});
+ if(q.length<3)return;searchTimer=setTimeout(()=>doSearch(q),650);});
 async function loadTrending(){
  $('#trendingBox').innerHTML=`<h3>${icon('flame')} Tendencias</h3><p class="muted">Cargando…</p>`;
  let items=[];
- try{const d=await fetchJson('https://api.jikan.moe/v4/top/manga?limit=12&filter=bypopularity');
+ try{const d=await fetchJson('https://api.tenrai.org/v1/top/manga?limit=12&filter=bypopularity');
   items=(d.data||[]).map(m=>({title:m.title_english||m.title,cover:m.images?.jpg?.large_image_url||''}));}catch(e){}
  if(!items.length){const titles=['One Piece','Solo Leveling','Berserk','Martial Peak','Jujutsu Kaisen','Chainsaw Man','Tower of God','The Beginning After the End'];
-  const found=await Promise.allSettled(titles.map(t=>searchMangaBaka(t)));
+  const found=await Promise.allSettled(titles.map(t=>searchKitsu(t)));
   items=titles.map((t,i)=>{const r=found[i].status==='fulfilled'?found[i].value[0]:null;
    return{title:t,cover:r?.cover||'',coverCandidates:r?.coverCandidates||[]};});}
  $('#trendingBox').innerHTML=`<h3>${icon('flame')} Tendencias y populares</h3><div class="trend">`+
@@ -339,7 +362,9 @@ function langRank(l){l=String(l||'').toLowerCase();
  if(l==='es')return 0;if(l.startsWith('es'))return 1;if(l==='ca')return 2;if(l==='en')return 3;return 4;}
 async function bookEditions(title){
  const queries=[title,title+' omnibus',title+' deluxe',title+' 3 en 1',
-  title+' nº 01',title+' nº 1',title+' 3 en 1 Planeta',title+' Jump Remix',title+' edición integral'];
+  'title:"'+title+'" publisher:"Planeta Cómic"','title:"'+title+'" publisher:"Norma Editorial"',
+  'title:"'+title+'" publisher:Ivrea','title:"'+title+'" publisher:Panini',
+  'title:"'+title+'" publisher:VIZ',title+' Jump Remix',title+' edición integral'];
  const settled=await Promise.allSettled(queries.flatMap(q=>[searchOpenLibraryBooks(q),searchGoogleBooks(q)]));
  const seen=new Set();
  const books=settled.filter(x=>x.status==='fulfilled').flatMap(x=>x.value)
@@ -394,9 +419,10 @@ async function ensureMangaBaka(m,onProgress){
  if(rich()){cacheEditions(m);return true;}
  applyEditionCache(m);
  if(rich())return true;
- for(let attempt=1;attempt<=3;attempt++){
+ for(let attempt=1;attempt<=2;attempt++){
   if(onProgress)onProgress(attempt);
-  try{const found=await searchMangaBaka(m.title);
+  try{let found=[];try{found=await matchMangaBaka(m.title);}catch(e){}
+   if(!found.length)found=await searchMangaBaka(m.title);
    const exact=found.find(x=>C.normalizeTitle(x.title)===C.normalizeTitle(m.title))
     ||found.find(x=>C.normalizeTitle(C.stripEditionWords(x.title))===C.normalizeTitle(C.stripEditionWords(m.title)))
     ||found[0];
@@ -413,7 +439,7 @@ async function ensureMangaBaka(m,onProgress){
     if(rich()||m.publishers.length)return true;
    }
   }catch(e){}
-  if(attempt<3)await sleep(600*attempt);
+  if(attempt<2)await sleep(1500);
  }
  return !!(m.publishers&&m.publishers.length);
 }
@@ -446,7 +472,7 @@ async function chooseEdition(m,wishlist){
  openModal(`<h2>${icon('layers')} Elige edición</h2><p><b>${esc(m.title)}</b>
  ${wantedEdition?`· buscabas <b>${esc(wantedEdition.label)}</b>`:''}</p>
  ${bakaOk?`<p class="muted">${flat.length} ediciones conocidas en las fuentes, agrupadas por idioma. El número de tomos lo dan las bases de datos según la edición; si la serie sigue, la app lo actualiza sola.</p>`
-  :`<p class="warn">MangaBaka, la fuente de editoriales, no respondió tras 3 intentos. Estas ${flat.length} ediciones salen solo de catálogos de libros y los totales pueden quedarse cortos. <button id="retryEditions">Reintentar</button></p>`}
+  :`<p class="warn">MangaBaka, la fuente de editoriales, no respondió. Estas ${flat.length} ediciones salen solo de catálogos de libros y los totales pueden quedarse cortos. <button id="retryEditions">Reintentar</button></p>`}
  ${groups.map(g=>`<h3 class="ed-group">${esc(g.label)} <small>(${g.editions.length})</small></h3>`+
    g.editions.map(edBtn).join('')).join('')}`);
  document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>addSeries(m,flat[+b.dataset.ed],wishlist,books));
@@ -550,7 +576,7 @@ async function refreshSeries(s,manual){
   s.sourceIds={...(s.sourceIds||{}),...(probe.sourceIds||{})};
   let sourceTotal=0;
   if(s.sourceIds?.mangabaka){
-   const d=await fetchJson('https://api.mangabaka.org/v1/series/'+s.sourceIds.mangabaka);
+   const d=await fetchJson('https://api.mangabaka.org/v2/series/'+s.sourceIds.mangabaka);
    const data=d.data||{};
    const eds=C.parsePublisherEditions(data.publishers||[]);
    const format=(eds.find(e=>e.editionKey===C.editionKeyOf(s))||{}).format;
