@@ -101,3 +101,5 @@ details.original{margin-top:8px;color:#b7add6}details.original summary{cursor:po
 .pricebox .row{display:flex;gap:8px;flex-wrap:wrap}
 
 .ed-group{margin:16px 0 4px;font-size:15px;color:#ffb703}.ed-group small{color:#c9bfe8;font-weight:400}
+
+.warn{background:#4a2b12;border:1px solid #ffb703;border-radius:12px;padding:12px;color:#ffe1a8}

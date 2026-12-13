@@ -1,5 +1,27 @@
 # Tomo a Tomo — rondas
 
+## v2.6 · 13 dic 2026 (local, sin subir)
+- Captura de Víctor: selector One Piece con solo 4 ediciones y «2 tomos
+  conocidos» en Planeta normal; atrás «1 fuentes». Causa: solo respondió
+  Open Library en su navegador. Diagnóstico con Origin github.io:
+  MangaBaka/Kitsu/Open Library tienen CORS `*` y responden 200, pero la
+  respuesta de MangaBaka pesa ~350 KB y el timeout era 4,5 s; MangaDex
+  NO manda `Access-Control-Allow-Origin` (el navegador lo bloquea);
+  AniList 403 desde este entorno; Jikan timeout >10 s. Proxies públicos
+  probados (allorigins/codetabs 52x, corsproxy exige clave): no fiables,
+  no se usan.
+- Arreglo: timeouts largos (MangaBaka 12 s con limit=5, Kitsu/AniList 8 s,
+  Jikan 6 s), `ensureMangaBaka` con hasta 3 intentos y progreso en el
+  modal («no te enseño el selector hasta tener las ediciones o agotar
+  reintentos»), caché local de ediciones por serie (7 días), y si aun así
+  MangaBaka no responde, aviso visible + botón Reintentar en vez de
+  presentar datos pobres como completos. Totales de catálogos de libros
+  etiquetados «Al menos X tomos localizados; total por confirmar», nunca
+  como total de la edición. Estado de búsqueda nombra fuentes sin respuesta.
+- Verificado con datos reales MangaBaka: One Piece Planeta normal 114 /
+  3 en 1 15; Naruto Planeta normal 72 y Jump Remix 24 al fusionar libros.
+  Sintaxis, tests de fusión y servidor local 200, marca/caché v2.6.
+
 ## v1 · 13 dic 2026 (local, sin repo todavía)
 
 Idea de Víctor: app de coleccionistas de manga, manhwa (coreanos) y manhua (chinos),
