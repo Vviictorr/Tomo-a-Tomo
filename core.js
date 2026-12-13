@@ -175,6 +175,7 @@
       readLog: Array.isArray(raw.readLog) ? raw.readLog.filter(function (r) {
           return r && isFinite(Number(r.at)); })
         .map(function (r) { return { at: Number(r.at), vol: Math.round(Number(r.vol)) || 0 }; }).slice(-500) : [],
+      coverCheck: Math.max(0, Math.round(Number(raw.coverCheck) || 0)),
       lastRefreshAt: num(raw.lastRefreshAt), addedAt: num(raw.addedAt) || Date.now(),
       lastReadAt: num(raw.lastReadAt), updatedAt: num(raw.updatedAt) || Date.now()
     };
@@ -269,7 +270,32 @@
     deluxe:1,integral:1,jump:1,remix:1,kanzenban:1,edition:1,edicion:1,
     perfecta:1,perfect:1,ultimate:1,wideban:1,aizoban:1,bunkoban:1,box:1,
     set:1,cofre:1,estuche:1,tankobon:1,tankoubon:1,hardcover:1};
-  function exactVolumeBook(book,seriesTitle,edition){
+  function validIsbn13(raw){
+    var isbn=String(raw||'').replace(/[^0-9Xx]/g,'');
+    if(!/^\d{13}$/.test(isbn))return '';
+    var sum=0;for(var i=0;i<12;i++)sum+=Number(isbn[i])*(i%2?3:1);
+    return (10-(sum%10))%10===Number(isbn[12])?isbn:'';
+  }
+  // ISBN español único y válido del registro (97884/97913 + control).
+  // Si el registro agregado trae varios ISBN españoles distintos, no se
+  // sabe cuál es de esta edición: se devuelve '' y no se usa ninguno.
+  function uniqueSpanishIsbn(book){
+    var list=(book&&book.isbns&&book.isbns.length?book.isbns:[book&&book.isbn]).filter(Boolean);
+    var found={};
+    list.forEach(function(x){var v=validIsbn13(x);
+      if(v&&/^(97884|97913)/.test(v))found[v]=1;});
+    var keys=Object.keys(found);
+    return keys.length===1?keys[0]:'';
+  }
+  // looseIsbn (v2.14, método ISBN general): sin idioma declarado solo
+  // vale si TODO lo demás concuerda sin duda — título serie+número
+  // exacto, formato, total de edición, editorial única coincidente,
+  // sin marcadores de otro idioma, páginas compatibles con el formato
+  // e ISBN español único válido — y solo para construir la portada por
+  // ISBN, nunca para fiarse del cover_i agregado. Los dos casos de
+  // v2.13 siguen fuera: «Naruto Català» por el marcador y el 3 en 1
+  // català de One Piece por sus 592 páginas en edición normal.
+  function exactVolumeBook(book,seriesTitle,edition,looseIsbn){
     if(!book||!edition||!edition.publisher)return null;
     var p=parseBookVolume(book.title,book.subtitle);
     if(!p.volumeNumber)return null;
@@ -290,6 +316,8 @@
     }
     if(p.containsFrom){ // rango «#1-3»: números del rango
       if(numbers.length!==2||numbers[0]!==p.containsFrom||numbers[1]!==p.containsTo)return null;
+    }else if(p.editionTotal){ // «nº 01/72»: número y total de la edición
+      if(numbers.length!==2||numbers[0]!==p.volumeNumber||numbers[1]!==p.editionTotal)return null;
     }else if(numbers.length!==1||numbers[0]!==p.volumeNumber)return null;
     var pubs=(book.publishers&&book.publishers.length?book.publishers:[book.publisher||''])
       .filter(Boolean);
@@ -300,13 +328,40 @@
       var n=normalizeTitle(canon?canon.name:pub);
       return n===want||n.indexOf(want+' ')===0||want.indexOf(n+' ')===0;});
     if(!allMatch)return null;
+    // Total de edición en el título («nº 01/24» Jump Remix) distinto del
+    // total de esta edición: es otra edición aunque el nº coincida.
+    if(p.editionTotal&&edition.totalVolumes&&p.editionTotal!==edition.totalVolumes)return null;
+    // Marcadores de idioma en el título: «Naruto Català nº 01/72» no es la
+    // edición en castellano aunque la editorial sea la misma (v2.13:
+    // Víctor veía la catalana en la normal española).
+    var titleNorm=normalizeTitle(book.title+' '+(book.subtitle||''));
+    var langKey=String(edition.language||'').toLowerCase();
+    if((langKey==='es'||langKey==='es-la')&&/\b(catala|catalan)\b/.test(titleNorm))return null;
+    if(langKey==='ca'&&/\b(castellano|espanol|espanola)\b/.test(titleNorm))return null;
+    if(langKey&&langKey!=='en'&&/\benglish edition\b/.test(titleNorm))return null;
     var langs=(book.languages||[]).map(function(x){return String(x).toLowerCase();});
-    if(langs.length&&edition.language){
+    if(edition.language){
+      // Idioma POSITIVO obligatorio para la portada exacta de catálogo:
+      // sin idioma declarado no hay portada exacta. Antes «sin idioma»
+      // pasaba y entraban la catalana y el 3 en 1 catalán de One Piece
+      // en la edición normal española. Excepción v2.14 (looseIsbn, solo
+      // portada por ISBN): sin idioma pero con ISBN español único,
+      // páginas compatibles y todo lo demás concordando (ver arriba).
+      if(!langs.length){
+        if(!looseIsbn)return null;
+        if(['es','es-la','ca'].indexOf(langKey)<0)return null;
+        if(!uniqueSpanishIsbn(book))return null;
+        var pages=Number(book.pages)||0;
+        if(!pages)return null;
+        if(edition.editionKey==='standard'&&pages>400)return null;
+        if((edition.volumesPerBook||1)>1&&pages<350)return null;
+        return p.volumeNumber;
+      }
       var map={es:['es','spa'],ca:['ca','cat'],en:['en','eng'],ja:['ja','jpn'],
         ko:['ko','kor'],zh:['zh','chi','zho'],'es-la':['es','spa'],
         fr:['fr','fre','fra'],de:['de','ger','deu'],pt:['pt','por'],
         'pt-br':['pt','por'],it:['it','ita'],tr:['tr','tur']};
-      var ok=map[String(edition.language).toLowerCase()]||[String(edition.language).toLowerCase()];
+      var ok=map[langKey]||[langKey];
       if(!langs.every(function(l){return ok.indexOf(l)>=0;}))return null;
     }
     return p.volumeNumber;
@@ -584,7 +639,8 @@
     parsePublisherEditions: parsePublisherEditions, parseBookVolume: parseBookVolume,
     editionKeyOf: editionKeyOf, reconcileTotal: reconcileTotal, langMatches: langMatches, publisherMatches: publisherMatches,
     editionsFromBooks: editionsFromBooks, mergeEditions: mergeEditions, groupEditions: groupEditions, langRank: langRank,
-    exactVolumeBook: exactVolumeBook, seriesCeilingFromBooks: seriesCeilingFromBooks,
+    exactVolumeBook: exactVolumeBook, validIsbn13: validIsbn13, uniqueSpanishIsbn: uniqueSpanishIsbn,
+    seriesCeilingFromBooks: seriesCeilingFromBooks,
     canonicalPublisher: canonicalPublisher,
     chunkText: chunkText, hashText: hashText, mergeSeries: mergeSeries, mergeLibraries: mergeLibraries, EDITION_PATTERNS: EDITION_PATTERNS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

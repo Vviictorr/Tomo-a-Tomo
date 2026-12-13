@@ -1,5 +1,100 @@
 # Tomo a Tomo — rondas
 
+## v2.14 · 13 dic 2026 — método ISBN general (incluye v2.13)
+- Víctor: «en todos los tomos que no consigas portada metelo por ISBN o
+  por otro método» y «Haz el método ISBN general y súbelo todo junto».
+  La app intenta portada por ISBN automáticamente para cualquier
+  edición, sin pre-recoger millones de ISBN: consultas extra a Open
+  Library por editorial/idioma cuando faltan tomos (caché 7 días, sin
+  cachear fallos), ISBN español único validado de libros exactos y de
+  `editions.json` (hasta 3 obras por tomo, entradas sin portada en OL
+  también valen si el ISBN concuerda), cadena Casa del Libro por ISBN
+  → Open Library por ISBN → exacta de catálogo → ficha numerada.
+- Sin idioma declarado solo vale con todo lo demás concordando sin
+  duda (título serie+número, formato, total, editorial única, sin
+  marcadores de otro idioma, páginas compatibles, ISBN español único)
+  y solo para la portada por ISBN. Tests unitarios: «Naruto Català» y
+  el 3 en 1 català de One Piece (592 págs.) siguen rechazados.
+- Índice verificado ampliado a 450 ISBN / 12 ediciones (232 nuevos,
+  portada Casa del Libro 200 comprobada tomo a tomo, muestra visual
+  por edición): Fairy Tail Norma 63, Solo Leveling Norma 15, Dragon
+  Ball Ultimate/kanzenban Planeta 34, One-Punch Man Ivrea 37, Jujutsu
+  Kaisen Norma 30, Chainsaw Man Norma 23, Guardianes de la noche
+  Norma 23 (juego nueva edición 2023) y Berserk Panini España parcial
+  a propósito 37-43 (1-36 son Glénat/EDT, Panini no los reeditó en
+  normal). Alias de título en el índice (Solo Leveling/Demon Slayer).
+- Búsqueda: «Fairy Tail+» ya no pisa a «Fairy Tail» al fusionar
+  resultados y la coincidencia exacta sale primera. Tomos cubiertos
+  por índice/ISBN no gastan consultas a editions.json: apertura rápida
+  con loading=lazy e índice precacheado, nada bloquea la rejilla.
+- Antes → después (Chromium real, mangabaka.org bloqueado, portadas
+  cargadas de verdad): Fairy Tail Norma 59/63 solo con método general
+  → **63/63**; Solo Leveling Norma 1/15 → **15/15**; Jujutsu Kaisen
+  Norma 4/30 → **30/30**; Chainsaw Man Norma 0/11 → **23/23**; Demon
+  Slayer Norma 0/23 → **23/23**; One-Punch Man Ivrea → **37/38** (38
+  aún sin publicar en España); Dragon Ball Ultimate → **34/34**;
+  Berserk Panini 0/43 → **7/43** (solo existen 37-43 en ese formato).
+  Regresión: One Piece normal **114/114**, 3 en 1 **15/15**, Naruto
+  normal **72/72**, Jump Remix **17/24**, selector 17 ediciones 114/15.
+- Tiempos percibidos (frío, clic en edición → rejilla/1ª portada):
+  One Piece normal 114: **145 ms**; Fairy Tail Norma: 95 ms; Solo
+  Leveling: 63 ms; Jujutsu Kaisen: 158 ms. En caliente (recargar y
+  abrir desde estantería): rejilla 43 ms, 1ª portada 652 ms. Rejilla
+  completa tras scroll del arnés ~10-13 s por esperas fijas del propio
+  arnés y lazy loading; las portadas cargan al bajar, no bloquean.
+- Marca «Tomo a Tomo v2.14 · 13 dic 2026», caché `tomo-a-tomo-v2-14`,
+  reparación única `coverCheck` 214 sin perder marcados. Datos
+  compatibles; Firebase aparcado. Límite: tomos sin ISBN ni registro
+  fiable en ningún catálogo siguen con ficha numerada, nunca con una
+  portada equivocada; no es el 100 % en todas las colecciones.
+
+## v2.13 · 13 dic 2026 (subida junto a v2.14)
+- Víctor vio en su móvil portadas equivocadas en ediciones normales:
+  One Piece Planeta normal tomo 1 (y la portada de la colección) con la
+  del 3 en 1, y Naruto Planeta normal español con la edición catalana.
+  Causa reproducida en Chromium con mangabaka.org bloqueado: la
+  expansión por `editions.json` de Open Library aceptaba entradas SIN
+  idioma declarado (solo rechazaba si el idioma constaba y no
+  coincidía) y no contrastaba título ni formato. Así entró el ISBN
+  9788411406758 (One Piece nº 01 català 3 en 1, 592 págs., título
+  truncado «One Piece nº 01» en Open Library) como tomo 1 de la normal
+  española, y los registros «Naruto Català nº NN/72» (sin idioma en
+  Open Library) en toda la normal española de Naruto.
+- Endurecimiento general: idioma POSITIVO obligatorio y coincidente en
+  libros exactos y en entradas de `editions.json` (sin idioma no hay
+  portada exacta); fuera marcadores de otro idioma en el título
+  (català en edición española y viceversa); formato del título
+  coincidente (normal no acepta 3 en 1/omnibus/integral ni al revés);
+  total de edición del título («nº 01/24») coincidente; páginas
+  compatibles con el formato (normal ≤400, recopilatorio ≥350);
+  preferencia por título serie+número exacto e ISBN español validado.
+  La portada de colección/estantería y la del selector son la exacta
+  del tomo 1 de esa edición o ficha, nunca la genérica.
+- Índice ISBN ampliado con las ediciones normales en castellano,
+  ISBN recogidos tomo a tomo de TodosTusLibros/Casa del Libro y
+  portada comprobada en Casa del Libro para los 186: One Piece
+  Planeta normal **114/114** y Naruto Planeta normal **72/72**. El ISBN
+  verificado del índice manda sobre cualquier portada de catálogo.
+- Series guardadas con la validación antigua se reparan una vez al
+  abrir (`coverCheck` 213, solo se marca si la reconstrucción tuvo
+  éxito), sin perder marcados ni datos.
+- Probado en Chromium real, APIs reales, mangabaka.org bloqueado
+  (batería `~/workspace/tomo-pruebas/v213.js`, **7/7 PASS**): selector
+  One Piece 17 ediciones 114/15 y Naruto 72/24; One Piece normal
+  portadas cargadas de verdad **114/114** (antes 91 «exactas» con el
+  tomo 1 equivocado), cabecera con ISBN 9788468471525; Naruto normal
+  **72/72** sin catalán (antes 69, en la práctica catalanas), cabecera
+  9788415821816; regresión 3 en 1 One Piece 15/15 y Naruto Jump Remix
+  17/24; reparación de serie degradada al estado equivocado de v2.12
+  con marcados intactos. Muestra visual revisada
+  (`v213-isbn-muestra.png`, `v213-onepiece-normal.png`,
+  `v213-naruto-normal.png`): números y «Edición española» coinciden.
+- Marca «Tomo a Tomo v2.13 · 13 dic 2026», caché `tomo-a-tomo-v2-13`.
+  Datos `tomoatomo_v1` compatibles (campo opcional `coverCheck`);
+  Firebase aparcado. Límite: en ediciones sin índice ISBN, exigir
+  idioma positivo puede dejar más fichas numeradas que antes; es lo
+  pedido: mejor ficha que portada equivocada.
+
 ## v2.12 · 13 dic 2026 (local, sin subir — pendiente «Súbela al repo»)
 - Portadas 3 en 1 por ISBN, aprobado por Víctor. Índice propio en
   `data/isbn-covers.json` (texto, sin imágenes en el repo, extensible a
