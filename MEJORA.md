@@ -563,3 +563,5 @@ verificación.
 - Marca «Tomo a Tomo v2.17 · 13 dic 2026», caché `tomo-a-tomo-v2-17`.
   En local, sin subir hasta su visto bueno. Registro/login real sin
   probar: no se crean cuentas en su proyecto.
+
+Reintento de publicación v2.17 (2026-12-13): el despliegue de GitHub Pages falló en el paso deploy; este commit lo relanza sin cambiar la app.
