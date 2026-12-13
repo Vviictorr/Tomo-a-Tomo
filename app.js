@@ -636,7 +636,7 @@ async function lookupFallback(title){
    return{title:e[0],totalVolumes:e[1]||0,status:e[2]||'',sourceId:id,
     publishers:(e[3]||[]).map(p=>({name:p[0],language:p[1]||'',note:p[2]||''})),
     generatedAt:fallbackMeta?fallbackMeta.generatedAt:''};
-  }catch(e){return null;}
+  }catch(e){fallbackCache.delete(key);return null;} // fallo de red: reintentar luego, no cachear
  })();
  fallbackCache.set(key,job);
  return job;
@@ -661,12 +661,15 @@ function applyFallback(m,hit){
    6/24 en v2.11); con ISBN verificado: One Piece 15/15, Naruto 17/24
    (18-24 aún sin ISBN ni producto). Índice extensible a más ediciones
    españolas sin tocar la lógica. */
-let isbnIndex=null,isbnIndexJob=null;
+let isbnIndex=null,isbnIndexJob=null,isbnIndexFailed=false;
 function loadIsbnIndex(){
  if(isbnIndex)return Promise.resolve(isbnIndex);
+ // Un fallo de red no se cachea como «índice vacío» para toda la
+ // sesión (v2.20): la siguiente llamada reintenta.
  if(!isbnIndexJob)isbnIndexJob=fetchJson('data/isbn-covers.json',{},8000)
-  .then(d=>{isbnIndex=(d&&Array.isArray(d.editions))?d.editions:[];return isbnIndex;})
-  .catch(()=>{isbnIndex=[];return isbnIndex;});
+  .then(d=>{isbnIndex=(d&&Array.isArray(d.editions))?d.editions:[];
+   isbnIndexFailed=false;return isbnIndex;})
+  .catch(()=>{isbnIndexJob=null;isbnIndexFailed=true;return[];});
  return isbnIndexJob;
 }
 function validIsbn13(raw){
@@ -690,7 +693,7 @@ const spanishIsbn=isbn=>{const v=validIsbn13(isbn);
 // ISBN de muchas ediciones españolas recientes (Kaiju solo 1-6, Haikyu
 // 18/45) y TodosTusLibros no tiene CORS para consultarlo en vivo; la
 // app descarga solo el fragmento de la serie (~pocos KB, cacheado).
-const isbnShardCache=new Map(),isbnShardJobs=new Map();
+const isbnShardCache=new Map(),isbnShardJobs=new Map(),isbnShardFailed=new Set();
 async function loadGeneratedIsbn(m){
  const id=m&&m.sourceIds&&m.sourceIds.mangabaka;
  if(!id)return null;
@@ -698,9 +701,18 @@ async function loadGeneratedIsbn(m){
  const shard=Number(id)%128;
  if(!isbnShardJobs.has(shard))isbnShardJobs.set(shard,
   fetchJson('data/isbn-'+String(shard).padStart(3,'0')+'.json',{},8000)
-   .catch(()=>({})));
- const data=await isbnShardJobs.get(shard);
- const editions=(data&&data[String(id)])||null;
+   .then(d=>({ok:true,data:d||{}}))
+   .catch(()=>({ok:false,data:{}})));
+ const res=await isbnShardJobs.get(shard);
+ if(!res.ok){
+  // Fallo de red al bajar el fragmento: NO se cachea como «sin ISBN»
+  // (v2.20, Boruto se quedó sin ninguna portada tras la reparación
+  // v2.19). Se olvida el trabajo para reintentar en la siguiente
+  // apertura y se marca el fallo para no degradar portadas guardadas.
+  isbnShardJobs.delete(shard);isbnShardFailed.add(id);return null;
+ }
+ isbnShardFailed.delete(id);
+ const editions=(res.data&&res.data[String(id)])||null;
  isbnShardCache.set(id,editions);
  return editions;
 }
@@ -1156,7 +1168,7 @@ async function addSeries(m,edition,wishlist,books){
   editionCover:vd.editionCover,editionCoverCandidates:vd.editionCoverCandidates,
   volumesPerBook:edition.volumesPerBook,volumeCovers:vd.covers,volumeCoverCandidates:vd.candidates,
   volumeCoverKind:vd.kind,volumeMeta:vd.meta,
-  sourceIds:m.sourceIds||{[m.source]:m.sourceId},coverCheck:219,lastRefreshAt:Date.now()});
+  sourceIds:m.sourceIds||{[m.source]:m.sourceId},coverCheck:220,lastRefreshAt:Date.now()});
  state.series.unshift(s);save();renderLibrary();renderResults();
  toast(wishlist?'Añadida a deseos':'Añadida a tu estantería');
  if(!wishlist)openDetail(s.id);
@@ -1174,7 +1186,7 @@ function needsRepair(s){
  // otra edición/idioma o fichas que el método ISBN general ya resuelve
  // (Boruto 1/20 por título partido en Open Library); se reparan una
  // vez, sin perder marcados.
- if((s.coverCheck||0)<219)return true; // v2.19: repara series encogidas (Fairy Tail 0/1)
+ if((s.coverCheck||0)<220)return true; // v2.20: repara series sin portadas tras un refresco con fuentes caídas (Boruto 0/20)
  if(!s.totalVolumes)return true;
  if(C.editionKeyOf(s)!=='standard'&&!s.editionCover)return true;
  // Portadas viejas no exactas (genérica, tomo reunido, más cercana):
@@ -1230,8 +1242,19 @@ async function refreshSeries(s,manual){
   const edition={name:s.editionName,publisher:s.publisher,language:s.editionLanguage,
    editionKey:C.editionKeyOf(s),volumesPerBook:s.volumesPerBook||1,totalVolumes:s.totalVolumes||0};
   await loadIsbnIndex();await loadGeneratedIsbn(s);
-  let books=[];try{books=await bookEditions(s.title,s.origin,null,s);}catch(e){}
+  let books=[],booksOk=false;
+  try{books=await bookEditions(s.title,s.origin,(b,done,ok)=>{if(done)booksOk=ok!==false;},s);}catch(e){}
   const vd=await buildVolumeData({...s,sourceIds:s.sourceIds},edition,books);
+  // ¿Alguna fuente de portadas falló en este refresco? Si el fragmento
+  // ISBN generado o el índice curado no bajaron, o los catálogos no
+  // respondieron, la reconstrucción puede salir pobre aunque las
+  // portadas guardadas sean exactas: nunca se degradan a ficha por un
+  // fallo de red (v2.20, Boruto 19/20 -> 0/20 en la reparación v2.19).
+  const bakaId=s.sourceIds&&s.sourceIds.mangabaka;
+  const sourcesFailed=isbnIndexFailed||(bakaId&&isbnShardFailed.has(bakaId))||!booksOk;
+  const exactOf=kind=>Object.values(kind||{}).filter(k=>k==='edition').length;
+  const exactBefore=exactOf(s.volumeCoverKind),exactAfter=exactOf(vd.kind);
+  const degraded=sourcesFailed&&exactAfter<exactBefore;
   // El total reconstruido (índice ISBN de la edición incluido) manda
   // al alza: una serie guardada encogida a 1 tomo se repara a sus 63
   // sin perder marcados ni precios. Nunca encoge.
@@ -1243,19 +1266,32 @@ async function refreshSeries(s,manual){
   if((s.totalVolumes||0)>before)
    for(const n of Object.keys(s.volumePrices||{}))
     if(+n>=1&&+n<=s.totalVolumes&&!s.volumes[+n-1])s.volumes[+n-1]=1;
+  const isPlaceholder=u=>!u||String(u).startsWith('data:image/svg');
   if(s.editionCover!==vd.editionCover){
-   s.editionCover=vd.editionCover;s.editionCoverCandidates=vd.editionCoverCandidates;changed=true;}
+   // Con fuentes caídas, una portada de colección exacta guardada no
+   // se sustituye por la ficha numerada de una reconstrucción pobre.
+   if(!(degraded&&isPlaceholder(vd.editionCover)&&!isPlaceholder(s.editionCover))){
+    s.editionCover=vd.editionCover;s.editionCoverCandidates=vd.editionCoverCandidates;changed=true;}}
   s.volumeCovers=s.volumeCovers||{};s.volumeCoverCandidates=s.volumeCoverCandidates||{};s.volumeCoverKind=s.volumeCoverKind||{};
   for(let n=1;n<=(s.totalVolumes||0);n++){
    // Criterio estricto: la portada guardada se sustituye por la exacta
-   // o por la ficha numerada; ninguna equivocada sobrevive al refresco.
+   // o por la ficha numerada; ninguna equivocada sobrevive al refresco
+   // con las fuentes respondiendo. Si alguna fuente falló, la exacta
+   // guardada se conserva: un fallo de red no borra portadas.
    if(vd.candidates[n]?.length){
-    if(s.volumeCovers[n]!==vd.covers[n]||s.volumeCoverKind[n]!==vd.kind[n])changed=true;
-    s.volumeCoverCandidates[n]=vd.candidates[n];s.volumeCovers[n]=vd.covers[n];
-    s.volumeCoverKind[n]=vd.kind[n];}
+    if(degraded&&vd.kind[n]!=='edition'&&s.volumeCoverKind[n]==='edition'&&
+       s.volumeCoverCandidates[n]?.length&&!isPlaceholder(s.volumeCoverCandidates[n][0])){
+     // conservar la exacta guardada
+    }else{
+     if(s.volumeCovers[n]!==vd.covers[n]||s.volumeCoverKind[n]!==vd.kind[n])changed=true;
+     s.volumeCoverCandidates[n]=vd.candidates[n];s.volumeCovers[n]=vd.covers[n];
+     s.volumeCoverKind[n]=vd.kind[n];}}
    if(vd.meta[n]&&Object.keys(vd.meta[n]).length)s.volumeMeta={...(s.volumeMeta||{}),[n]:{...(s.volumeMeta?.[n]||{}),...vd.meta[n]}};
   }
-  s.coverCheck=219; // solo si la reconstrucción tuvo éxito
+  // coverCheck solo sube si la reconstrucción no salió degradada por
+  // fuentes caídas; si no, la serie se repara de nuevo en la siguiente
+  // apertura en vez de quedarse sin portadas para siempre.
+  if(!degraded)s.coverCheck=220;
  }catch(e){if(manual)toast('No se pudo actualizar ahora');}
  const after=s.totalVolumes||0;
  if(after>before)toast(`Hay ${after-before} tomo${after-before>1?'s':''} nuevo${after-before>1?'s':''} de ${s.title}`);
@@ -1266,11 +1302,17 @@ async function refreshSeries(s,manual){
  return changed;
 }
 let repairRunning=false;
+const repairAttempted=new Map();
 async function repairSavedSeries(){
  if(repairRunning)return;repairRunning=true;
  await loadIsbnIndex();
  for(const s of state.series){await loadGeneratedIsbn(s);
-  if(needsRepair(s)){try{await refreshSeries(s,false);}catch(e){}}}
+  // Si la reparación salió degradada por fuentes caídas, coverCheck
+  // no sube y se reintenta en la siguiente apertura de la app; dentro
+  // de la misma sesión no se machaca cada vez que llega la nube.
+  if(Date.now()-(repairAttempted.get(s.id)||0)<10*60*1000)continue;
+  if(needsRepair(s)){repairAttempted.set(s.id,Date.now());
+   try{await refreshSeries(s,false);}catch(e){}}}
  repairRunning=false;
 }
 
@@ -1279,7 +1321,9 @@ $('#detailClose').onclick=closeDetail;
 function openDetail(id){const wasHidden=$('#detail').classList.contains('hidden');
  currentId=id;saveNav();renderDetail();$('#detail').classList.remove('hidden');$('#detail').scrollTop=0;
  if(wasHidden)overlayOpened();
- const s=current();if(s&&(needsRepair(s)||Date.now()-(s.lastRefreshAt||0)>24*3600*1000))refreshSeries(s,false);}
+ const s=current();if(!s)return;
+ if(needsRepair(s)||Date.now()-(s.lastRefreshAt||0)>24*3600*1000)refreshSeries(s,false);
+ else loadGeneratedIsbn(s).then(()=>{if(currentId===id&&needsRepair(s))refreshSeries(s,false);});}
 function current(){return state.series.find(s=>s.id===currentId);}
 const stateLabel=v=>['Sin marcar','Obtenido','Obtenido y leído'][v];
 const stateIcon=v=>['bookmark','check','book'][v];

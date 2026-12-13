@@ -624,3 +624,35 @@ solo cuando está mi cuenta iniciada».
 - Marca «Tomo a Tomo v2.19 · 13 dic 2026», caché `tomo-a-tomo-v2-19`.
   En local, sin subir hasta su visto bueno. Ojo al subir: cambian los
   128 fragmentos data/index-*.json (y meta.json), no solo la app.
+
+## v2.20 · Boruto sin portadas tras v2.19 (13 dic 2026, local)
+
+- Víctor: Boruto Planeta normal sin ninguna portada (antes 19/20).
+  Desde cero en Chromium salía bien (20 tomos, 19 portadas, id 9768;
+  el índice ISBN generado tiene Planeta con 19 ISBN): el fallo era
+  de la serie guardada y su reparación forzada v2.19.
+- Causa raíz: la reparación reconstruía las portadas desde cero y
+  pisaba las exactas guardadas con fichas numeradas si alguna fuente
+  fallaba en ese momento (fragmento ISBN generado data/isbn-040.json
+  sin bajar —la caché del service worker cambia en cada versión y el
+  fragmento no va precacheado— y/o catálogos sin responder), y aun
+  así marcaba coverCheck como hecho. Reproducido: con fragmento y
+  Open Library caídos, Boruto guardado pasaba de 19 a 0 portadas.
+  Además los fallos de red se cacheaban en sesión como «sin ISBN» /
+  «índice vacío» / «sin serie», sin reintento.
+- Alcance: cualquier serie cuyas portadas vengan del índice ISBN
+  generado (1.179 series, 1.223 ediciones, 7.645 ISBN; el curado
+  precacheado solo cubre 12 ediciones) podía perderlas en una
+  reparación con fuentes caídas. No era el cambio de id de Boruto.
+- Arreglo general: los fallos de red ya no se cachean (fragmento
+  ISBN, índice curado e índice de series reintentan); un refresco
+  con fuentes caídas nunca degrada una portada exacta guardada a
+  ficha ni la de colección a placeholder; coverCheck solo sube a
+  220 si la reconstrucción no salió degradada, si no se reintenta en
+  la siguiente apertura (con freno de 10 min dentro de la sesión);
+  al abrir una ficha se carga su fragmento ISBN antes de decidir si
+  necesita reparación.
+- Reparación: coverCheck 220 fuerza una pasada al abrir; el Boruto
+  guardado sin portadas vuelve a 19/20 con marcados y precios.
+- Marca «Tomo a Tomo v2.20 · 13 dic 2026», caché `tomo-a-tomo-v2-20`.
+  Sin cambios en fragmentos de datos. En local, sin subir.
