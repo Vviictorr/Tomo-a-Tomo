@@ -1,5 +1,37 @@
 # Tomo a Tomo — rondas
 
+## v2.8 · 13 dic 2026 (local, sin subir)
+- Víctor en v2.7: One Piece solo 7 ediciones y tardaba muchísimo; pendiente
+  además inicio de sesión y guardado con Firebase.
+- Causa de la lentitud: el selector esperaba EN SERIE a MangaBaka (match y
+  si fallaba search, con reintentos y timeouts de 12 s) y DESPUÉS a 11
+  consultas de Open Library (+Google Books). Nada se veía hasta el final.
+- Selector progresivo: se abre al instante con lo conocido (caché o
+  editoriales de la búsqueda) y se completa según responden MangaBaka y los
+  libros, en paralelo, con aviso «Buscando más ediciones…». Libros en dos
+  tandas: 4 consultas clave primero (medido: casi todas las ediciones) y el
+  resto en segundo plano, incluida Glénat (suma su One Piece de 53).
+- Caché agresiva: búsquedas persistentes 24 h (antes 5 min en memoria),
+  libros/ediciones 7 días, precarga en segundo plano de las ediciones del
+  primer resultado. MangaDex fuera de la búsqueda (sin CORS: el navegador lo
+  bloqueaba siempre y solo hacía esperar); debounce 650→400 ms; timeouts
+  cortos (MangaBaka 7 s, resto 5 s); ensureMangaBaka un solo intento rápido.
+- Verificado en Chromium real (CDP, APIs reales, caché limpia por manga):
+  primera edición visible en ~0,2 s tras pulsar Añadir y selector completo
+  en 3-6 s por detrás. One Piece 14 ediciones (Planeta 114 / 3 en 1 15,
+  VIZ 111/35), Naruto 15 (72/24), Fairy Tail 10 (Norma 63), Berserk 17,
+  Solo Leveling 20 (Norma 15). Con MangaBaka bloqueado a propósito:
+  One Piece 8 y Naruto 12, útil desde el primer instante (antes 7 y espera
+  completa). Primera búsqueda: resultados en ~1,4-2 s.
+- Firebase preparado sin inventar configuración: `cloud.js` con hueco
+  `TOMO_FIREBASE_CONFIG = null`, panel «Cuenta y guardado en la nube» en
+  Ajustes (Google o correo/contraseña), fusión local↔nube sin perder
+  progreso (`mergeLibraries` en core.js, probada en Node: unión por id,
+  estado mayor por tomo, extras unidos), documento `users/{uid}` y reglas
+  de solo-dueño documentadas en FIREBASE.md con los pasos exactos para
+  Víctor. Sin configuración ni sesión, la app sigue en local como siempre.
+- Marca v2.8, caché tomo-a-tomo-v2-8. Datos compatibles.
+
 ## v2.7 · 13 dic 2026 (local, sin subir)
 - Causa del fallo en Brave y Chrome: MangaBaka v1 devolvía ~300 KB por
   búsqueda (tags/relationships enormes) y su límite de búsqueda es

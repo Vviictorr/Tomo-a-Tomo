@@ -395,6 +395,46 @@
     for(var i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))>>>0;
     return h.toString(36)+'-'+s.length;}
 
+
+  // Fusión local <-> nube sin perder progreso: unión por id; en la misma
+  // serie gana el estado mayor de cada tomo (0<1<2), los extras se unen por
+  // nombre, precios/nota/valoración de la copia más reciente, y el resto de
+  // campos de la más reciente. Borrar en un dispositivo no borra en el otro
+  // (preferimos no perder datos a propagar borrados).
+  function mergeSeries(a, b) {
+    if (!a) return b; if (!b) return a;
+    var newer = (b.updatedAt || 0) >= (a.updatedAt || 0) ? b : a;
+    var older = newer === b ? a : b;
+    var out = Object.assign({}, older, newer);
+    out.totalVolumes = Math.max(a.totalVolumes || 0, b.totalVolumes || 0);
+    var va = a.volumes || [], vb = b.volumes || [], vols = [];
+    for (var i = 0; i < out.totalVolumes; i++) vols.push(Math.max(va[i] || 0, vb[i] || 0));
+    out.volumes = vols;
+    var extras = {};
+    (a.extras || []).concat(b.extras || []).forEach(function (e) {
+      var k = normalizeTitle(e.name || '');
+      if (!extras[k] || (e.state || 0) > (extras[k].state || 0)) extras[k] = e;
+    });
+    out.extras = Object.keys(extras).map(function (k) { return extras[k]; });
+    out.volumePrices = Object.assign({}, older.volumePrices || {}, newer.volumePrices || {});
+    out.wishlist = !!(a.wishlist && b.wishlist);
+    out.updatedAt = Math.max(a.updatedAt || 0, b.updatedAt || 0);
+    out.addedAt = Math.min(a.addedAt || out.updatedAt, b.addedAt || out.updatedAt);
+    out.lastReadAt = Math.max(a.lastReadAt || 0, b.lastReadAt || 0) || null;
+    return sanitizeSeries(out);
+  }
+  function mergeLibraries(local, remote) {
+    var byId = {};
+    (remote || []).forEach(function (s) { if (s && s.id) byId[s.id] = sanitizeSeries(s); });
+    (local || []).forEach(function (s) {
+      if (!s || !s.id) return;
+      byId[s.id] = byId[s.id] ? mergeSeries(byId[s.id], sanitizeSeries(s)) : sanitizeSeries(s);
+    });
+    return Object.keys(byId).map(function (k) { return byId[k]; })
+      .filter(Boolean)
+      .sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); });
+  }
+
   var api = { ORIGINS: ORIGINS, originLabel: originLabel, cycleState: cycleState, ensureVolumes: ensureVolumes,
     applyRange: applyRange, seriesStats: seriesStats, nextMissing: nextMissing, nextUnread: nextUnread,
     summary: summary, volumePriceInfo: volumePriceInfo, seriesSpent: seriesSpent, sanitizeSeries: sanitizeSeries, sanitizeBackup: sanitizeBackup,
@@ -402,7 +442,7 @@
     parsePublisherEditions: parsePublisherEditions, parseBookVolume: parseBookVolume,
     editionKeyOf: editionKeyOf, reconcileTotal: reconcileTotal, langMatches: langMatches, publisherMatches: publisherMatches,
     editionsFromBooks: editionsFromBooks, mergeEditions: mergeEditions, groupEditions: groupEditions, langRank: langRank,
-    chunkText: chunkText, hashText: hashText, EDITION_PATTERNS: EDITION_PATTERNS };
+    chunkText: chunkText, hashText: hashText, mergeSeries: mergeSeries, mergeLibraries: mergeLibraries, EDITION_PATTERNS: EDITION_PATTERNS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.TomoCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

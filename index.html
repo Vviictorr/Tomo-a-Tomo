@@ -64,6 +64,8 @@
 <div class="panel"><h3><svg class="ic"><use href="#i-globe"/></svg> Idioma del contenido</h3>
 <p>Las sinopsis se traducen a este idioma. Los títulos de las series <b>nunca</b> se traducen. La traducción usa MyMemory (gratuita, con límite diario) y se guarda en caché en tu dispositivo; si se agota el límite verás la sinopsis original. Sin Google Translate.</p>
 <label>Idioma de las sinopsis<select id="contentLang"><option value="es">Español</option><option value="ca">Català</option><option value="en">English (original, sin traducir)</option><option value="pt">Português</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option></select></label></div>
+<div class="panel"><h3>Cuenta y guardado en la nube</h3>
+<div id="cloudBox"><p class="muted">Comprobando…</p></div></div>
 <div class="panel"><h3>Copia de seguridad</h3><p>Tu colección se guarda en este dispositivo. Exporta una copia de vez en cuando para no perderla.</p>
 <div class="row"><button id="exportBtn" class="primary"><svg class="ic"><use href="#i-download"/></svg> Exportar copia JSON</button>
 <label class="primary filelabel"><svg class="ic"><use href="#i-upload"/></svg> Importar copia<input id="importFile" type="file" accept="application/json,.json" hidden></label></div>
@@ -71,7 +73,7 @@
 <div class="panel"><h3>Fuentes del catálogo</h3><p>MangaBaka (ediciones por editorial e idioma), AniList, Jikan (MyAnimeList), MangaDex (portadas por tomo), Kitsu y Open Library (libros y portadas por ISBN). Google Books ahora exige clave gratuita propia: si creas una, pégala aquí y se sumará como fuente de ediciones.</p>
 <label>Clave de Google Books (opcional)<input id="googleKey" type="password" placeholder="Sin clave: se usan las demás fuentes"></label></div>
 <div class="panel"><h3>Cómo funciona</h3><p>Toca un tomo para cambiar su estado: <span class="badge st0">sin marcar</span> → <span class="badge st1">obtenido</span> → <span class="badge st2">obtenido y leído</span>. El botón de información de cada tomo abre su ficha con portada, ISBN y estado.</p></div>
-<p class="version">Tomo a Tomo v2.7 · 13 dic 2026</p></section>
+<p class="version">Tomo a Tomo v2.8 · 13 dic 2026</p></section>
 </main>
 <div id="detail" class="detail hidden" role="dialog" aria-modal="true"><button id="detailClose" class="close" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button><div id="detailBody"></div></div>
 <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-card"><button id="modalClose" class="close" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button><div id="modalBody"></div></div></div>
@@ -81,4 +83,5 @@
 <button data-view="summary"><svg class="navic"><use href="#i-chart"/></svg><span>Resumen</span></button>
 <button data-view="settings"><svg class="navic"><use href="#i-gear"/></svg><span>Ajustes</span></button></nav>
 <div id="toast" class="toast hidden"></div>
-<script src="core.js"></script><script src="app.js"></script></body></html>
+<script src="core.js"></script><script src="cloud.js"></script>
+<script src="app.js"></script></body></html>
