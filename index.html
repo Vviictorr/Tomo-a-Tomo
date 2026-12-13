@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tomo a Tomo — Tu colección de manga</title>
+<meta name="theme-color" content="#16121f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="logo">📚</div>
+  <div><h1>Tomo a Tomo</h1><p>Manga · Manhwa · Manhua</p></div>
+  <button id="installBtn" class="ghost hidden">Instalar app</button>
+</header>
+
+<main>
+  <section id="view-library" class="view">
+    <div class="toolbar">
+      <input id="libSearch" type="search" placeholder="Buscar en tu estantería…">
+      <select id="libFilter">
+        <option value="all">Todo</option><option value="JP">Manga 🇯🇵</option>
+        <option value="KR">Manhwa 🇰🇷</option><option value="CN">Manhua 🇨🇳</option>
+        <option value="wishlist">Deseos ⭐</option><option value="incomplete">Me faltan tomos</option>
+        <option value="unread">Tengo sin leer</option><option value="complete">Completas 🏆</option>
+      </select>
+      <select id="libSort">
+        <option value="recent">Recientes</option><option value="title">Nombre</option>
+        <option value="progress">Progreso</option><option value="owned">Más tomos</option>
+      </select>
+    </div>
+    <div id="libraryGrid" class="grid"></div>
+    <div id="libraryEmpty" class="empty hidden">
+      <div class="big">🗄️</div><h2>Tu estantería está vacía</h2>
+      <p>Busca tu primera serie y empieza a marcar tomos.</p>
+      <button class="primary" data-goto="search">Buscar una serie</button>
+    </div>
+  </section>
+
+  <section id="view-search" class="view hidden">
+    <form id="searchForm" class="searchbox">
+      <input id="searchInput" type="search" placeholder="One Piece, Solo Leveling, Martial Peak…" autocomplete="off">
+      <button class="primary" type="submit">Buscar</button>
+    </form>
+    <div class="chips" id="originChips">
+      <button data-origin="" class="chip active">Todos</button>
+      <button data-origin="JP" class="chip">Manga 🇯🇵</button>
+      <button data-origin="KR" class="chip">Manhwa 🇰🇷</button>
+      <button data-origin="CN" class="chip">Manhua 🇨🇳</button>
+    </div>
+    <p id="searchStatus" class="muted"></p>
+    <div id="searchResults" class="results"></div>
+    <details class="manual">
+      <summary>¿No aparece? Añádela a mano</summary>
+      <form id="manualForm">
+        <input name="title" required placeholder="Título de la serie">
+        <div class="row">
+          <select name="origin"><option value="JP">Manga 🇯🇵</option><option value="KR">Manhwa 🇰🇷</option><option value="CN">Manhua 🇨🇳</option></select>
+          <input name="totalVolumes" type="number" min="0" max="2000" placeholder="Nº de tomos">
+        </div>
+        <input name="cover" type="url" placeholder="URL de la portada (opcional)">
+        <textarea name="synopsis" rows="3" placeholder="Sinopsis (opcional)"></textarea>
+        <button class="primary" type="submit">Añadir a mi estantería</button>
+      </form>
+    </details>
+  </section>
+
+  <section id="view-summary" class="view hidden">
+    <h2 class="section-title">Resumen de tu colección</h2>
+    <div id="summaryCards" class="cards"></div>
+    <div id="summaryOrigins"></div>
+    <h3>Últimas lecturas</h3>
+    <div id="lastRead" class="results"></div>
+    <h3>Te falta el siguiente…</h3>
+    <div id="shoppingList" class="results"></div>
+  </section>
+
+  <section id="view-settings" class="view hidden">
+    <h2 class="section-title">Ajustes y copia de seguridad</h2>
+    <div class="panel">
+      <p>Tu colección se guarda en este dispositivo. Exporta una copia de vez en cuando para no perderla.</p>
+      <div class="row">
+        <button id="exportBtn" class="primary">Exportar copia JSON</button>
+        <label class="primary filelabel">Importar copia<input id="importFile" type="file" accept="application/json,.json" hidden></label>
+      </div>
+      <p id="backupStatus" class="muted"></p>
+    </div>
+    <div class="panel">
+      <h3>Cómo funciona</h3>
+      <p>Toca un tomo para cambiar su estado: <span class="badge st0">sin marcar</span> →
+      <span class="badge st1">obtenido</span> → <span class="badge st2">obtenido y leído</span>.</p>
+      <p>Catálogo: AniList, con apoyo de Jikan (MyAnimeList) y MangaDex. El número de tomos publicados puede venir incompleto en series en curso: ajústalo en la ficha.</p>
+    </div>
+    <p class="version">Tomo a Tomo v1 · 13 dic 2026</p>
+  </section>
+</main>
+
+<div id="detail" class="detail hidden" role="dialog" aria-modal="true">
+  <button id="detailClose" class="close">✕</button>
+  <div id="detailBody"></div>
+</div>
+
+<nav class="bottom">
+  <button data-view="library" class="active">🗄️<span>Estantería</span></button>
+  <button data-view="search">🔍<span>Buscar</span></button>
+  <button data-view="summary">📊<span>Resumen</span></button>
+  <button data-view="settings">⚙️<span>Ajustes</span></button>
+</nav>
+
+<div id="toast" class="toast hidden"></div>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
