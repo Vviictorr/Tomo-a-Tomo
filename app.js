@@ -1405,33 +1405,142 @@ try{const nav=JSON.parse(localStorage.getItem(LS_NAV)||'{}');
  if(nav.openId&&state.series.some(x=>x.id===nav.openId))openDetail(nav.openId);
 }catch(e){}
 /* ---------- Cuenta y nube (Firebase, opcional) ---------- */
-function renderCloud(st){
- const box=$('#cloudBox');if(!box)return;
- if(!st.configured){box.innerHTML=`<p>De momento tu colección vive solo en este dispositivo. El inicio de sesión y el guardado en la nube están preparados: falta conectar el proyecto de Firebase de Tomo a Tomo (pasos en FIREBASE.md del repo). En cuanto se conecte, aquí podrás entrar con Google o correo y tu colección se guardará en la nube sin perder lo que ya tienes.</p>`;return;}
- if(!st.ready){box.innerHTML=st.initError
-  ?`<p>No se pudo conectar con la cuenta (¿sin conexión?). Tu colección sigue guardada en este dispositivo; cierra y reabre la app para reintentarlo.</p>`
+// v2.17, como pidió Víctor: en Inicio, botones «Iniciar sesión» y
+// «Registrarse»; al registrarse se pide nombre de usuario y la app le
+// llama por ese nombre; para entrar, solo correo y contraseña.
+// Sin cuenta la app sigue en local como siempre, sin bloquear nada.
+let cloudSt={configured:true,ready:false,user:null};
+const displayNameOf=u=>!u?'':(u.name||String(u.email||'').split('@')[0]||'coleccionista');
+const AUTH_ERRORS={'auth/invalid-email':'Ese correo no parece válido.',
+ 'auth/user-not-found':'No hay cuenta con ese correo. Pulsa «Registrarse» para crearla.',
+ 'auth/wrong-password':'Contraseña incorrecta.',
+ 'auth/invalid-credential':'Correo o contraseña incorrectos.',
+ 'auth/email-already-in-use':'Ya hay una cuenta con ese correo. Pulsa «Iniciar sesión».',
+ 'auth/weak-password':'La contraseña necesita al menos 6 caracteres.',
+ 'auth/operation-not-allowed':'El acceso con correo aún no está activado en Firebase.',
+ 'auth/unauthorized-domain':'Este dominio aún no está autorizado en Firebase.',
+ 'auth/too-many-requests':'Demasiados intentos seguidos. Espera un poco y prueba otra vez.',
+ 'auth/network-request-failed':'Sin conexión. Inténtalo de nuevo.'};
+const authErrorText=e=>AUTH_ERRORS[e&&e.code]||'No se pudo completar. Inténtalo de nuevo.';
+const EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function openAuthModal(mode){
+ const reg=mode==='register';
+ openModal(`<div class="authbox">
+  <div class="auth-head">${icon(reg?'user':'login')}<h2>${reg?'Registrarse':'Iniciar sesión'}</h2></div>
+  <p class="muted">${reg?'Crea tu cuenta y tu colección se guardará en la nube, en móvil y ordenador. Lo que ya tienes en este dispositivo se fusiona con tu cuenta, sin perder nada.':'Entra con tu correo y contraseña. Tu colección de este dispositivo se fusiona con la de tu cuenta, sin perder nada.'}</p>
+  <form id="authForm" class="authform" novalidate>
+   ${reg?`<label>Nombre de usuario<input name="username" type="text" autocomplete="username" maxlength="40" placeholder="Cómo quieres que te llame la app"></label>`:''}
+   <label>Correo<input name="email" type="email" autocomplete="email" placeholder="tu@correo.es"></label>
+   <label>Contraseña<input name="password" type="password" autocomplete="${reg?'new-password':'current-password'}" placeholder="${reg?'Al menos 6 caracteres':'Tu contraseña'}"></label>
+   ${reg?`<label>Repite la contraseña<input name="password2" type="password" autocomplete="new-password" placeholder="La misma otra vez"></label>`:''}
+   <p class="auth-error hidden" id="authError" role="alert"></p>
+   <p class="auth-ok hidden" id="authOk"></p>
+   <button class="primary auth-submit" type="submit" id="authSubmit">${reg?'Registrarse':'Iniciar sesión'}</button>
+   ${reg?'':'<button type="button" class="linkbtn" id="authForgot">¿Olvidaste tu contraseña?</button>'}
+  </form>
+  <p class="auth-switch">${reg?'¿Ya tienes cuenta? <button type="button" class="linkbtn" id="authSwitch">Iniciar sesión</button>':'¿Aún no tienes cuenta? <button type="button" class="linkbtn" id="authSwitch">Registrarse</button>'}</p>
+ </div>`);
+ const form=$('#authForm'),err=$('#authError'),ok=$('#authOk'),btn=$('#authSubmit');
+ const showErr=m=>{err.textContent=m;err.classList.remove('hidden');ok.classList.add('hidden');};
+ const showOk=m=>{ok.textContent=m;ok.classList.remove('hidden');err.classList.add('hidden');};
+ $('#authSwitch').onclick=()=>openAuthModal(reg?'login':'register');
+ const forgot=$('#authForgot');
+ if(forgot)forgot.onclick=async()=>{
+  const email=String(new FormData(form).get('email')||'').trim();
+  if(!EMAIL_RE.test(email)){showErr('Escribe tu correo arriba y pulsa otra vez «¿Olvidaste tu contraseña?».');return;}
+  forgot.disabled=true;forgot.textContent='Enviando…';
+  try{await TomoCloud.resetPassword(email);
+   showOk('Si hay una cuenta con ese correo, te llegará un mensaje para cambiar la contraseña.');}
+  catch(e){showErr(authErrorText(e));}
+  forgot.disabled=false;forgot.textContent='¿Olvidaste tu contraseña?';};
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  const fd=new FormData(form);
+  const email=String(fd.get('email')||'').trim(),password=String(fd.get('password')||'');
+  const name=reg?String(fd.get('username')||'').trim():'';
+  if(reg&&!name)return showErr('Pon tu nombre de usuario: es como te llamará la app.');
+  if(!EMAIL_RE.test(email))return showErr('Ese correo no parece válido.');
+  if(password.length<6)return showErr('La contraseña necesita al menos 6 caracteres.');
+  if(reg&&password!==String(fd.get('password2')||''))return showErr('Las dos contraseñas no coinciden.');
+  btn.disabled=true;btn.textContent=reg?'Creando tu cuenta…':'Entrando…';err.classList.add('hidden');
+  try{
+   if(reg)await TomoCloud.register(name,email,password);
+   else await TomoCloud.signInEmail(email,password);
+   settings.authDismissed=false;saveSettings();
+   closeModal();
+   const u=TomoCloud.status().user;
+   toast('Hola, '+(name||displayNameOf(u)));
+  }catch(ex){showErr(authErrorText(ex));btn.disabled=false;btn.textContent=reg?'Registrarse':'Iniciar sesión';}};
+ const first=form.querySelector('input');if(first)first.focus();
+}
+
+function renderAccount(st){
+ cloudSt=st;
+ const name=displayNameOf(st.user);
+ const hu=$('#headerUser');
+ if(hu){hu.textContent=st.user?'Hola, '+name:'';hu.classList.toggle('hidden',!st.user);}
+ // --- Inicio (Estantería) ---
+ const box=$('#accountBox');
+ if(box){
+  if(!st.configured)box.innerHTML='';
+  else if(!st.ready)box.innerHTML=st.initError
+   ?`<div class="account"><p>No se pudo conectar con tu cuenta (¿sin conexión?). Tu colección sigue guardada en este dispositivo.</p></div>`
+   :`<div class="account"><p class="muted">Comprobando tu sesión…</p></div>`;
+  else if(st.user)box.innerHTML=`<div class="account account-in">
+    <div class="account-who"><span class="avatar">${icon('user')}</span>
+    <div><h2>Hola, ${esc(name)}</h2><p>Tu colección se guarda en tu cuenta${st.syncError?' (ojo: el último guardado no salió, se reintentará)':''}.</p></div></div>
+    <button id="accountGoSettings">Mi cuenta</button></div>`;
+  else if(settings.authDismissed)box.innerHTML=`<div class="account account-mini">
+    <p>Estás usando la app sin cuenta, en este dispositivo.</p>
+    <div class="row"><button id="accountLogin">Iniciar sesión</button>
+    <button id="accountRegister">Registrarse</button></div></div>`;
+  else box.innerHTML=`<div class="account">
+    <div class="account-who"><span class="avatar">${icon('user')}</span>
+    <div><h2>Tu colección, en tu cuenta</h2>
+    <p>Regístrate y tu estantería se guarda en la nube, en móvil y ordenador, sin perder lo que ya tienes aquí.</p></div></div>
+    <div class="row account-btns"><button id="accountLogin" class="primary">${icon('login')} Iniciar sesión</button>
+    <button id="accountRegister">Registrarse</button></div>
+    <button id="accountSkip" class="linkbtn">Seguir sin cuenta</button></div>`;
+  const login=$('#accountLogin'),register=$('#accountRegister'),skip=$('#accountSkip'),go=$('#accountGoSettings');
+  if(login)login.onclick=()=>openAuthModal('login');
+  if(register)register.onclick=()=>openAuthModal('register');
+  if(skip)skip.onclick=()=>{settings.authDismissed=true;saveSettings();renderAccount(cloudSt);};
+  if(go)go.onclick=()=>show('settings');
+ }
+ // --- Ajustes > Tu cuenta ---
+ const cbox=$('#cloudBox');if(!cbox)return;
+ if(!st.configured){cbox.innerHTML=`<p>De momento tu colección vive solo en este dispositivo.</p>`;return;}
+ if(!st.ready){cbox.innerHTML=st.initError
+  ?`<p>No se pudo conectar con tu cuenta (¿sin conexión?). Tu colección sigue guardada en este dispositivo; cierra y reabre la app para reintentarlo.</p>`
   :`<p>Conectando con tu cuenta…</p>`;return;}
- if(st.user){box.innerHTML=`<p>Sesión iniciada como <b>${esc(st.user.email||st.user.name)}</b>. Tu colección se guarda en la nube y se fusiona con la de este dispositivo sin perder tomos marcados.</p>
-  ${st.syncError?`<p class="muted">Ojo: el último guardado en la nube no salió (${esc(st.syncError)}). Sigues guardando en este dispositivo y se reintentará con el siguiente cambio.</p>`:''}
-  <div class="row"><button id="cloudOut">Cerrar sesión</button></div>`;
-  $('#cloudOut').onclick=()=>TomoCloud.signOut();return;}
- box.innerHTML=`<p>Entra para guardar tu colección en la nube y tenerla en móvil y ordenador. Lo que ya tienes en este dispositivo se fusiona con tu cuenta, sin perder nada.</p>
-  <div class="row"><button id="cloudGoogle" class="primary">Continuar con Google</button></div>
-  <form id="cloudEmailForm" style="margin-top:10px">
-   <input name="email" type="email" required placeholder="Correo">
-   <input name="password" type="password" required minlength="6" placeholder="Contraseña">
-   <div class="row"><button class="primary" type="submit">Entrar</button>
-   <button type="button" id="cloudRegister">Crear cuenta</button></div>
-   <p class="muted" id="cloudError"></p></form>`;
- const fail=e=>{const m={'auth/invalid-email':'ese correo no parece válido.','auth/user-not-found':'no hay cuenta con ese correo; pulsa «Crear cuenta».','auth/wrong-password':'contraseña incorrecta.','auth/invalid-credential':'correo o contraseña incorrectos.','auth/email-already-in-use':'ya hay cuenta con ese correo; pulsa «Entrar».','auth/weak-password':'la contraseña necesita al menos 6 caracteres.','auth/operation-not-allowed':'ese método de acceso aún no está activado en Firebase.','auth/unauthorized-domain':'este dominio aún no está autorizado en Firebase.','auth/popup-closed-by-user':'se cerró la ventana de Google antes de terminar.','auth/network-request-failed':'sin conexión, inténtalo de nuevo.'}[e.code];
-  $('#cloudError').textContent='No se pudo entrar: '+(m||e.message||e);};
- $('#cloudGoogle').onclick=()=>TomoCloud.signInGoogle().catch(fail);
- const creds=()=>{const fd=new FormData($('#cloudEmailForm'));return[fd.get('email'),fd.get('password')];};
- $('#cloudEmailForm').onsubmit=e=>{e.preventDefault();TomoCloud.signInEmail(...creds(),false).catch(fail);};
- $('#cloudRegister').onclick=()=>TomoCloud.signInEmail(...creds(),true).catch(fail);
+ if(st.user){
+  cbox.innerHTML=`<p>Hola, <b>${esc(name)}</b>. Sesión iniciada con <b>${esc(st.user.email)}</b>. Tu colección se guarda en la nube y se fusiona con la de este dispositivo sin perder tomos marcados.</p>
+   ${st.syncError?`<p class="muted">Ojo: el último guardado en la nube no salió (${esc(st.syncError)}). Sigues guardando en este dispositivo y se reintentará con el siguiente cambio.</p>`:''}
+   <form id="nameForm" class="authform">
+    <label>Nombre de usuario<input name="username" type="text" maxlength="40" value="${esc(st.user.name||'')}" placeholder="Cómo quieres que te llame la app"></label>
+    <p class="auth-error hidden" id="nameError" role="alert"></p>
+    <div class="row"><button class="primary" type="submit" id="nameSave">Guardar nombre</button>
+    <button type="button" id="cloudOut">Cerrar sesión</button></div></form>`;
+  $('#cloudOut').onclick=async()=>{await TomoCloud.signOut();toast('Sesión cerrada. Tu colección sigue en este dispositivo.');};
+  $('#nameForm').onsubmit=async e=>{
+   e.preventDefault();
+   const v=String(new FormData(e.target).get('username')||'').trim();
+   const errEl=$('#nameError'),btn=$('#nameSave');
+   if(!v){errEl.textContent='El nombre de usuario no puede estar vacío.';errEl.classList.remove('hidden');return;}
+   btn.disabled=true;btn.textContent='Guardando…';
+   try{await TomoCloud.setUsername(v);toast('Hola, '+v);}
+   catch(ex){errEl.textContent=authErrorText(ex);errEl.classList.remove('hidden');
+    btn.disabled=false;btn.textContent='Guardar nombre';}};
+  return;}
+ cbox.innerHTML=`<p>Entra para guardar tu colección en la nube y tenerla en móvil y ordenador. Lo que ya tienes en este dispositivo se fusiona con tu cuenta, sin perder nada.</p>
+  <div class="row account-btns"><button id="cloudLogin" class="primary">${icon('login')} Iniciar sesión</button>
+  <button id="cloudRegister">Registrarse</button></div>`;
+ $('#cloudLogin').onclick=()=>openAuthModal('login');
+ $('#cloudRegister').onclick=()=>openAuthModal('register');
 }
 if(window.TomoCloud){
- TomoCloud.onChange(renderCloud);
+ TomoCloud.onChange(renderAccount);
  TomoCloud.init(remote=>{
   const merged=C.mergeLibraries(state.series,remote);
   const changed=JSON.stringify(merged.map(x=>x.id))!==JSON.stringify(state.series.map(x=>x.id))
@@ -1440,4 +1549,3 @@ if(window.TomoCloud){
   toast(changed?'Colección sincronizada con tu cuenta':'Colección guardada en tu cuenta');
  });
 }
-

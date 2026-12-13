@@ -1,4 +1,4 @@
-# Tomo a Tomo — cuenta y guardado en la nube (activado en v2.16)
+# Tomo a Tomo — cuenta y guardado en la nube (v2.16 activado, v2.17 acceso con nombre)
 
 Víctor creó el proyecto «tomo-a-tomo» el 13 dic 2026 y su configuración
 web ya está pegada en `cloud.js` (v2.16, en local hasta su visto bueno
@@ -9,13 +9,13 @@ para subir). Sin sesión, la app sigue funcionando en local como siempre.
 1. ✅ Proyecto `tomo-a-tomo` creado.
 2. ✅ App web registrada y `firebaseConfig` pasado a Faustino y pegado
    en `cloud.js`.
-3. ⏳ Menú **Authentication → Comenzar → Sign-in method**: activa
-   **Google** y **Correo electrónico/contraseña**.
-4. ⏳ En **Authentication → Settings → Authorized domains** (dominios
-   autorizados), añade `vviictorr.github.io` (localhost ya viene).
-5. ⏳ Menú **Firestore Database → Crear base de datos**: modo **producción**,
-   ubicación **eur3 (europe-west)** o la europea que salga.
-6. ⏳ En **Firestore → Reglas**, pega estas reglas y pulsa **Publicar**
+3. ✅ **Authentication → Sign-in method**: Google y Correo/contraseña
+   activados (Víctor, 13 dic 2026). Desde v2.17 la app solo ofrece
+   correo y contraseña; Google puede quedar activado sin uso.
+4. ✅ Dominio autorizado `vviictorr.github.io` añadido.
+5. ✅ **Firestore Database** creada: edición Standard, modo
+   producción, ubicación Madrid (`europe-southwest1`).
+6. ✅ En **Firestore → Reglas** publicadas estas reglas
    (cada usuario solo puede leer/escribir su propio documento; nadie puede
    tocar la colección de otro, y publicar reglas no borra ningún dato):
 
@@ -30,14 +30,18 @@ service cloud.firestore {
 }
 ```
 
-7. Cuando los pasos 3-6 estén hechos y Víctor dé el visto bueno, se
-   sube la v2.16 y prueba el login real (no se crean cuentas de prueba
-   en su proyecto). Si algo de la consola falta, la app lo dice en el
-   panel de Ajustes en español en vez de fallar en silencio.
+7. v2.16 subida y en vivo el 13 dic 2026. v2.17 (botones en Inicio,
+   registro con nombre de usuario y contraseña repetida, acceso solo
+   correo y contraseña) queda en local hasta su visto bueno; el
+   registro/login real lo prueba Víctor (no se crean cuentas de
+   prueba en su proyecto).
 
 ## Cómo se guarda
 
-- Documento `users/{uid}` en Firestore: `{app, version, updatedAt, series[]}`,
+- Documento `users/{uid}` en Firestore: `{app, version, updatedAt, series[]}`
+  más el campo opcional `username` desde v2.17 (nombre de usuario del
+  registro, también en `displayName` de Auth; documentos antiguos sin
+  él cargan igual y el guardado lo conserva),
   la misma lista de series que hoy vive en `localStorage` (`tomoatomo_v1`).
 - Al iniciar sesión, la colección local y la de la nube se **fusionan sin
   perder progreso** (`mergeLibraries` en `core.js`): unión de series, y en

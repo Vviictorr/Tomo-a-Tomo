@@ -530,3 +530,36 @@ activar Google y correo en Authentication, autorizar
 publicar las reglas solo-dueño de FIREBASE.md. Login real sin probar
 (no se crean cuentas basura en su proyecto). Sin subir al repo hasta
 su visto bueno.
+
+## Ronda v2.17 (13 dic 2026): inicio de sesión bien hecho
+
+Víctor: «quiero que aparezca en la pantalla de inicio el típico botón
+de Iniciar sesión y registrarse, si pulsa en registrarse que también
+le pregunte por el nombre de Usuario y que en la app se le llame por
+ese nombre, y después para iniciar sesión solo correo y contraseña»,
+y la contraseña se pide dos veces al registrarse, por seguridad y
+verificación.
+
+- Inicio (Estantería) sin sesión: tarjeta con botones «Iniciar
+  sesión» y «Registrarse» y enlace discreto «Seguir sin cuenta»
+  (queda un aviso pequeño con acceso a entrar; nada se bloquea y la
+  colección local `tomoatomo_v1` sigue igual).
+- Registrarse (modal): nombre de usuario + correo + contraseña +
+  «Repite la contraseña», con validación en español antes de llamar
+  a Firebase (nombre no vacío, correo válido, mínimo 6 caracteres,
+  contraseñas coincidentes) y estado de carga en el botón. El nombre
+  va a `displayName` en Auth y al campo opcional nuevo `username`
+  del documento `users/{uid}`; documentos antiguos sin él cargan
+  igual y el guardado de la colección lo conserva (merge + inclusión
+  en cada push).
+- Iniciar sesión: solo correo y contraseña. Fuera el botón de Google
+  de la interfaz y su código. «¿Olvidaste tu contraseña?» envía el
+  correo de restablecimiento sin revelar si la cuenta existe.
+- Con sesión: «Hola, <nombre>» en Inicio y en la cabecera, nombre y
+  correo en Ajustes > Tu cuenta con campo para cambiar el nombre y
+  cerrar sesión. Cuenta sin nombre: saluda con la parte del correo
+  antes de la @ y puede ponerse nombre en Ajustes. Sesión
+  persistente al recargar (`Persistence.LOCAL`).
+- Marca «Tomo a Tomo v2.17 · 13 dic 2026», caché `tomo-a-tomo-v2-17`.
+  En local, sin subir hasta su visto bueno. Registro/login real sin
+  probar: no se crean cuentas en su proyecto.

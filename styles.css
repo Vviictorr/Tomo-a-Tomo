@@ -104,3 +104,28 @@ details.original{margin-top:8px;color:#b7add6}details.original summary{cursor:po
 .ed-group{margin:16px 0 4px;font-size:15px;color:#ffb703}.ed-group small{color:#c9bfe8;font-weight:400}
 
 .warn{background:#4a2b12;border:1px solid #ffb703;border-radius:12px;padding:12px;color:#ffe1a8}
+
+/* Cuenta (v2.17): botones en Inicio, saludo con nombre, formularios */
+.header-user{color:#ffb703;font-weight:700}
+.account{background:linear-gradient(135deg,#2a1b4a,#221a38);border:1px solid #453a6b;border-radius:16px;padding:16px;margin-bottom:14px}
+.account h2{margin:0 0 4px;font-size:19px}
+.account p{margin:0;color:#c9bfe8}
+.account-who{display:flex;gap:12px;align-items:flex-start}
+.account .avatar{flex:none;width:46px;height:46px;border-radius:50%;background:#ffb703;color:#241b00;display:flex;align-items:center;justify-content:center}
+.account .avatar svg{width:26px;height:26px}
+.account-btns{margin-top:14px}
+.account-btns button{flex:1;min-height:48px;font-size:16px}
+.account .linkbtn{margin-top:10px}
+.account-in{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.account-mini{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px}
+.linkbtn{background:none;border:none;color:#ffb703;padding:6px 2px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.authbox h2{margin:0}
+.auth-head{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.auth-head svg{width:28px;height:28px;color:#ffb703}
+.authform{display:grid;gap:12px;margin-top:14px}
+.authform label{display:grid;gap:6px;font-weight:700}
+.auth-submit{min-height:50px;font-size:16px}
+.auth-error{background:#4a1f2b;border:1px solid #e05260;border-radius:12px;padding:11px 13px;color:#ffd7db;margin:0}
+.auth-ok{background:#123c2e;border:1px solid #06d6a0;border-radius:12px;padding:11px 13px;color:#c9f5e6;margin:0}
+.auth-switch{margin:16px 0 0;color:#c9bfe8}
+button:disabled{opacity:.55;cursor:wait}

@@ -6,6 +6,12 @@
  * en sus otras apps; la seguridad la dan Authentication y las reglas de
  * Firestore (cada usuario solo toca users/{su uid}, ver FIREBASE.md).
  * Sin sesión la app funciona en local como siempre.
+ *
+ * v2.17: acceso solo con correo y contraseña (sin Google, como pidió
+ * Víctor). Al registrarse se pide nombre de usuario: va a
+ * displayName en Auth y al campo opcional `username` del documento
+ * users/{uid}, junto a {app, version, updatedAt, series[]}. Los
+ * documentos antiguos sin username cargan igual.
  */
 const TOMO_FIREBASE_CONFIG = {
   apiKey: "AIzaSyCGWvARd29R0qtU4DWcjRMFarUejURgLqo",
@@ -19,11 +25,16 @@ const TOMO_FIREBASE_CONFIG = {
 window.TomoCloud = (function () {
   let auth = null, db = null, user = null, pushTimer = null, ready = false;
   let initError = '', syncError = '', lastSyncAt = 0;
+  // Nombre de usuario conocido: del registro recién hecho, del
+  // documento de Firestore o de displayName. Sobrevive al guardado
+  // de la colección porque push() lo incluye siempre que lo sabe.
+  let username = '';
   const listeners = [];
   const emit = () => listeners.forEach(fn => { try { fn(status()); } catch (e) {} });
   function status() {
     return { configured: !!TOMO_FIREBASE_CONFIG, ready, initError, syncError, lastSyncAt,
-             user: user ? { uid: user.uid, email: user.email || '', name: user.displayName || '' } : null };
+             user: user ? { uid: user.uid, email: user.email || '',
+                            name: username || user.displayName || '' } : null };
   }
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
@@ -37,16 +48,20 @@ window.TomoCloud = (function () {
       await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore-compat.js`);
       if (!firebase.apps.length) firebase.initializeApp(TOMO_FIREBASE_CONFIG);
       auth = firebase.auth(); db = firebase.firestore();
+      // Sesión persistente en el dispositivo: recargar no te echa.
+      try { await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch (e) {}
       ready = true;
-      // Si se entró con redirección (ventana emergente bloqueada), recoger
-      // el resultado; un error aquí se enseña en el panel, no se traga.
-      auth.getRedirectResult().catch(e => { syncError = e.code || 'redirect'; emit(); });
       auth.onAuthStateChanged(async u => {
-        user = u; emit();
+        user = u;
+        if (!u) { username = ''; syncError = ''; }
+        else if (!username && u.displayName) username = u.displayName;
+        emit();
         if (u && onRemote) {
           try {
             const snap = await db.collection('users').doc(u.uid).get();
-            const remote = snap.exists ? (snap.data().series || []) : [];
+            const data = snap.exists ? snap.data() : {};
+            const remote = data.series || [];
+            if (data.username) username = String(data.username);
             syncError = ''; emit();
             onRemote(remote); // la app fusiona local+nube y devuelve la lista a subir
           } catch (e) {
@@ -63,14 +78,15 @@ window.TomoCloud = (function () {
   // Sube la colección (con pausa para agrupar cambios). Sin cuenta, no hace nada.
   function push(series) {
     if (!ready || !user || !db) return;
-    const uid = user.uid;
+    const uid = user.uid, name = username || user.displayName || '';
     clearTimeout(pushTimer);
     pushTimer = setTimeout(async () => {
       try {
         // volumeCoverCandidates se puede regenerar: fuera para no inflar el documento
         const slim = series.map(s => { const c = { ...s }; delete c.volumeCoverCandidates; return c; });
-        await db.collection('users').doc(uid).set(
-          { app: 'tomo-a-tomo', version: 2, updatedAt: Date.now(), series: slim }, { merge: true });
+        const doc = { app: 'tomo-a-tomo', version: 2, updatedAt: Date.now(), series: slim };
+        if (name) doc.username = name; // merge: sin nombre, el guardado no lo borra
+        await db.collection('users').doc(uid).set(doc, { merge: true });
         if (syncError || !lastSyncAt) { syncError = ''; lastSyncAt = Date.now(); emit(); }
         else lastSyncAt = Date.now();
       } catch (e) {
@@ -79,24 +95,35 @@ window.TomoCloud = (function () {
       }
     }, 1500);
   }
-  async function signInGoogle() {
+  async function register(name, email, password) {
     if (!ready) throw new Error('sin-configurar');
-    const provider = new firebase.auth.GoogleAuthProvider();
-    try { await auth.signInWithPopup(provider); }
-    catch (e) {
-      // En la app instalada o con bloqueadores la ventana emergente puede
-      // no abrir: se entra por redirección y al volver se recoge arriba.
-      if (e.code === 'auth/popup-blocked' || e.code === 'auth/cancelled-popup-request')
-        await auth.signInWithRedirect(provider);
-      else throw e;
-    }
+    username = String(name || '').trim();
+    const cred = await auth.createUserWithEmailAndPassword(email, password);
+    user = cred.user;
+    try { await cred.user.updateProfile({ displayName: username }); } catch (e) {}
+    try {
+      await db.collection('users').doc(cred.user.uid).set(
+        { app: 'tomo-a-tomo', version: 2, username, updatedAt: Date.now() }, { merge: true });
+    } catch (e) { syncError = e.code || 'sin-conexion'; }
+    emit();
   }
-  async function signInEmail(email, password, register) {
+  async function signInEmail(email, password) {
     if (!ready) throw new Error('sin-configurar');
-    if (register) await auth.createUserWithEmailAndPassword(email, password);
-    else await auth.signInWithEmailAndPassword(email, password);
+    await auth.signInWithEmailAndPassword(email, password);
   }
-  async function signOut() { if (auth) await auth.signOut(); user = null; syncError = ''; emit(); }
-  return { init, push, signInGoogle, signInEmail, signOut, status,
+  async function resetPassword(email) {
+    if (!ready) throw new Error('sin-configurar');
+    await auth.sendPasswordResetEmail(email);
+  }
+  async function setUsername(name) {
+    if (!ready || !user) throw new Error('sin-sesion');
+    username = String(name || '').trim();
+    try { await user.updateProfile({ displayName: username }); } catch (e) {}
+    await db.collection('users').doc(user.uid).set(
+      { username, updatedAt: Date.now() }, { merge: true });
+    emit();
+  }
+  async function signOut() { if (auth) await auth.signOut(); user = null; username = ''; syncError = ''; emit(); }
+  return { init, push, register, signInEmail, resetPassword, setUsername, signOut, status,
            onChange: fn => { listeners.push(fn); fn(status()); } };
 })();
