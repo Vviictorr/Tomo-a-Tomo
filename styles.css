@@ -107,6 +107,8 @@ details.original{margin-top:8px;color:#b7add6}details.original summary{cursor:po
 
 /* Cuenta (v2.17): botones en Inicio, saludo con nombre, formularios */
 .header-user{color:#ffb703;font-weight:700}
+.top .ghost{margin-left:auto;flex:none}
+.top .ghost+.ghost{margin-left:0}
 .account{background:linear-gradient(135deg,#2a1b4a,#221a38);border:1px solid #453a6b;border-radius:16px;padding:16px;margin-bottom:14px}
 .account h2{margin:0 0 4px;font-size:19px}
 .account p{margin:0;color:#c9bfe8}

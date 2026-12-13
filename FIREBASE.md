@@ -1,4 +1,4 @@
-# Tomo a Tomo — cuenta y guardado en la nube (v2.16 activado, v2.17 acceso con nombre)
+# Tomo a Tomo — cuenta y guardado en la nube (v2.16 activado, v2.17 acceso con nombre, v2.18 progreso solo con sesión)
 
 Víctor creó el proyecto «tomo-a-tomo» el 13 dic 2026 y su configuración
 web ya está pegada en `cloud.js` (v2.16, en local hasta su visto bueno
@@ -30,11 +30,12 @@ service cloud.firestore {
 }
 ```
 
-7. v2.16 subida y en vivo el 13 dic 2026. v2.17 (botones en Inicio,
-   registro con nombre de usuario y contraseña repetida, acceso solo
-   correo y contraseña) queda en local hasta su visto bueno; el
-   registro/login real lo prueba Víctor (no se crean cuentas de
-   prueba en su proyecto).
+7. v2.16 y v2.17 (botones en Inicio, registro con nombre de usuario
+   y contraseña repetida, acceso solo correo y contraseña) subidas y
+   en vivo el 13 dic 2026. v2.18 (botón «Cerrar sesión» arriba y
+   progreso solo con la cuenta iniciada) queda en local hasta su
+   visto bueno; el registro/login/cierre real lo prueba Víctor (no
+   se crean cuentas de prueba en su proyecto).
 
 ## Cómo se guarda
 
@@ -49,7 +50,16 @@ service cloud.firestore {
   Borrar una serie en un dispositivo no la borra en el otro, a propósito:
   preferimos no perder datos.
 - Cada guardado local sube a la nube a los ~1,5 s si hay sesión.
-- Sin sesión, todo sigue en el dispositivo como hasta ahora.
+- Desde v2.18 el progreso de una cuenta solo se ve con esa cuenta
+  iniciada. La copia local (`tomoatomo_v1`) lleva dueño opcional
+  `ownerUid` ('' invitado o el uid). Al cerrar sesión se fuerza la
+  subida de todo lo pendiente (`flush()`, esperada) y solo entonces
+  se limpia la copia del dispositivo y su respaldo; si la subida
+  falla, la app avisa y no borra nada (reintentar, cancelar o
+  cerrar de todos modos asumiendo la pérdida de lo no subido en ese
+  dispositivo). Al volver a entrar, el progreso regresa de
+  `users/{uid}`. Sin sesión se usa como invitado con colección
+  local propia, que se fusiona con la cuenta al entrar.
 - Límite conocido: un documento de Firestore admite 1 MB. Con muchas series
   y portadas por tomo podría acercarse; si pasa, el siguiente paso es guardar
   una subcolección `users/{uid}/series/{id}`. De momento se sube sin

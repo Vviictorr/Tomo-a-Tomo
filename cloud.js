@@ -12,6 +12,11 @@
  * displayName en Auth y al campo opcional `username` del documento
  * users/{uid}, junto a {app, version, updatedAt, series[]}. Los
  * documentos antiguos sin username cargan igual.
+ *
+ * v2.18: el progreso solo se ve con la cuenta iniciada. Al cerrar
+ * sesión la app fuerza flush() (subida inmediata y esperada) y solo
+ * entonces limpia la copia local del dispositivo; si la subida
+ * falla, avisa y no borra nada a ciegas.
  */
 const TOMO_FIREBASE_CONFIG = {
   apiKey: "AIzaSyCGWvARd29R0qtU4DWcjRMFarUejURgLqo",
@@ -63,7 +68,7 @@ window.TomoCloud = (function () {
             const remote = data.series || [];
             if (data.username) username = String(data.username);
             syncError = ''; emit();
-            onRemote(remote); // la app fusiona local+nube y devuelve la lista a subir
+            onRemote(remote, u.uid); // la app fusiona local+nube (si el dueño local encaja) y sube el resultado
           } catch (e) {
             // Sin red o reglas sin publicar: se sigue en local, pero el
             // panel lo avisa para que nadie crea que está guardando.
@@ -75,6 +80,13 @@ window.TomoCloud = (function () {
     emit();
     return status();
   }
+  async function writeDoc(uid, name, series) {
+    // volumeCoverCandidates se puede regenerar: fuera para no inflar el documento
+    const slim = series.map(s => { const c = { ...s }; delete c.volumeCoverCandidates; return c; });
+    const doc = { app: 'tomo-a-tomo', version: 2, updatedAt: Date.now(), series: slim };
+    if (name) doc.username = name; // merge: sin nombre, el guardado no lo borra
+    await db.collection('users').doc(uid).set(doc, { merge: true });
+  }
   // Sube la colección (con pausa para agrupar cambios). Sin cuenta, no hace nada.
   function push(series) {
     if (!ready || !user || !db) return;
@@ -82,11 +94,7 @@ window.TomoCloud = (function () {
     clearTimeout(pushTimer);
     pushTimer = setTimeout(async () => {
       try {
-        // volumeCoverCandidates se puede regenerar: fuera para no inflar el documento
-        const slim = series.map(s => { const c = { ...s }; delete c.volumeCoverCandidates; return c; });
-        const doc = { app: 'tomo-a-tomo', version: 2, updatedAt: Date.now(), series: slim };
-        if (name) doc.username = name; // merge: sin nombre, el guardado no lo borra
-        await db.collection('users').doc(uid).set(doc, { merge: true });
+        await writeDoc(uid, name, series);
         if (syncError || !lastSyncAt) { syncError = ''; lastSyncAt = Date.now(); emit(); }
         else lastSyncAt = Date.now();
       } catch (e) {
@@ -94,6 +102,20 @@ window.TomoCloud = (function () {
         syncError = e.code || 'sin-conexion'; emit();
       }
     }, 1500);
+  }
+  // Subida inmediata y esperada, para cerrar sesión sin perder nada:
+  // cancela la pausa de push() y confirma que la nube quedó al día.
+  // Si falla, lanza y la app NO limpia la copia local.
+  async function flush(series) {
+    if (!ready || !user || !db) { const e = new Error('sin-sesion'); e.code = 'sin-sesion'; throw e; }
+    clearTimeout(pushTimer); pushTimer = null;
+    try {
+      await writeDoc(user.uid, username || user.displayName || '', series);
+      syncError = ''; lastSyncAt = Date.now(); emit();
+    } catch (e) {
+      syncError = e.code || 'sin-conexion'; emit();
+      throw e;
+    }
   }
   async function register(name, email, password) {
     if (!ready) throw new Error('sin-configurar');
@@ -123,7 +145,7 @@ window.TomoCloud = (function () {
       { username, updatedAt: Date.now() }, { merge: true });
     emit();
   }
-  async function signOut() { if (auth) await auth.signOut(); user = null; username = ''; syncError = ''; emit(); }
-  return { init, push, register, signInEmail, resetPassword, setUsername, signOut, status,
+  async function signOut() { clearTimeout(pushTimer); pushTimer = null; if (auth) await auth.signOut(); user = null; username = ''; syncError = ''; emit(); }
+  return { init, push, flush, register, signInEmail, resetPassword, setUsername, signOut, status,
            onChange: fn => { listeners.push(fn); fn(status()); } };
 })();

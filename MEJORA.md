@@ -565,3 +565,36 @@ verificación.
   probar: no se crean cuentas en su proyecto.
 
 Reintento de publicación v2.17 (2026-12-13): el despliegue de GitHub Pages falló en el paso deploy; este commit lo relanza sin cambiar la app.
+
+## Ronda v2.18 (13 dic 2026): cerrar sesión arriba y progreso solo con sesión
+
+Víctor: «arriba en vez de un botón que ponga mi cuenta quiero que
+sea el botón de cerrar sesión, y hay un fallo que al cerrar sesión
+sigue estando mi progreso y no debería, quiero que mi progreso este
+solo cuando está mi cuenta iniciada».
+
+- Cabecera: con sesión, botón «Cerrar sesión» arriba (fuera «Mi
+  cuenta» de la tarjeta de Inicio; la cuenta y el nombre siguen en
+  Ajustes). Sin sesión no sale.
+- La colección local lleva dueño (`ownerUid` opcional en el payload
+  de `tomoatomo_v1`: '' invitado o el uid de la cuenta). La de una
+  cuenta solo se enseña con esa cuenta iniciada: al recargar queda
+  apartada hasta que Firebase confirma la sesión (sin conexión se
+  enseña antes que vaciar la estantería), y si la sesión está
+  cerrada se limpia del dispositivo.
+- Cerrar sesión (confirmación en modal): primero `TomoCloud.flush()`
+  fuerza la subida de todo lo pendiente y espera confirmación; solo
+  entonces se cierra y se limpia `tomoatomo_v1` y su respaldo,
+  dejando estantería de invitado vacía con «Iniciar sesión» /
+  «Registrarse». Su progreso queda en `users/{uid}` y vuelve al
+  entrar. Si la subida falla (sin red/reglas) avisa en español y NO
+  borra nada: reintentar, cancelar o «Cerrar de todos modos»
+  sabiendo que lo no subido se perdería en este dispositivo.
+- «Seguir sin cuenta» sigue, con colección de invitado propia: si
+  añade series y luego entra/se registra, se fusiona con su cuenta
+  sin perder marcados. Cambio de cuenta en el mismo dispositivo: lo
+  de la anterior no se enseña ni se mezcla con la nueva.
+- Navegación guardada a una serie ya no visible no la resucita ni
+  peta. Marca «Tomo a Tomo v2.18 · 13 dic 2026», caché
+  `tomo-a-tomo-v2-18`. En local, sin subir hasta su visto bueno.
+  Sesión real sin probar: no se crean cuentas en su proyecto.

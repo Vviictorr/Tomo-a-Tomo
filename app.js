@@ -2,7 +2,11 @@
 const C = window.TomoCore;
 const LS_KEY='tomoatomo_v1', LS_BACKUP='tomoatomo_v1_backup';
 const LS_SETTINGS='tomoatomo_settings_v1', LS_TRANS='tomoatomo_translations_v1', LS_EDITIONS='tomoatomo_editions_v1';
+let localOwner='', pendingSeries=null, navOpenId=null;
 let state=load();
+localOwner=state.ownerUid||'';
+if(localOwner){pendingSeries=state.series;state={series:[]};}
+else state={series:state.series};
 let settings=loadSettings();
 let searchOrigin='', currentId=null, deferredInstall=null, lastResults=[], wantedEdition=null;
 const icon=n=>`<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -77,8 +81,19 @@ function volumeCandidates(s,n){
    volumePlaceholder(s.title,s.editionName,n));
 }
 
-function load(){for(const k of[LS_KEY,LS_BACKUP]){try{const r=localStorage.getItem(k);if(r){const s=C.sanitizeBackup(JSON.parse(r));if(s.valid){s.series.forEach(x=>{x.cover=fixCoverUrl(x.cover);x.coverCandidates=coverList(x.coverCandidates,x.cover);x.editionCover=fixCoverUrl(x.editionCover);x.editionCoverCandidates=coverList(x.editionCoverCandidates,x.editionCover);if(x.volumeCovers)for(const k in x.volumeCovers)x.volumeCovers[k]=fixCoverUrl(x.volumeCovers[k]);if(x.volumeCoverCandidates)for(const k in x.volumeCoverCandidates)x.volumeCoverCandidates[k]=coverList(x.volumeCoverCandidates[k]);});return{series:s.series};}}}catch(e){}}return{series:[]};}
-function save(){const p=JSON.stringify({app:'tomo-a-tomo',version:2,exportedAt:new Date().toISOString(),series:state.series});
+/* Dueño de la colección guardada en ESTE dispositivo: '' = invitado
+ * (sin cuenta) o el uid de la cuenta a la que pertenece. v2.18, como
+ * pidió Víctor: el progreso de una cuenta solo se ve con esa cuenta
+ * iniciada. Al cerrar sesión se sube todo a la nube y se limpia la
+ * copia local; sin sesión la estantería sale vacía (o con lo que el
+ * invitado añada por su cuenta, que se fusiona al entrar). */
+function load(){for(const k of[LS_KEY,LS_BACKUP]){try{const r=localStorage.getItem(k);if(r){const raw=JSON.parse(r);const s=C.sanitizeBackup(raw);if(s.valid){s.series.forEach(x=>{x.cover=fixCoverUrl(x.cover);x.coverCandidates=coverList(x.coverCandidates,x.cover);x.editionCover=fixCoverUrl(x.editionCover);x.editionCoverCandidates=coverList(x.editionCoverCandidates,x.editionCover);if(x.volumeCovers)for(const k in x.volumeCovers)x.volumeCovers[k]=fixCoverUrl(x.volumeCovers[k]);if(x.volumeCoverCandidates)for(const k in x.volumeCoverCandidates)x.volumeCoverCandidates[k]=coverList(x.volumeCoverCandidates[k]);});return{series:s.series,ownerUid:String(raw.ownerUid||'')};}}}catch(e){}}return{series:[],ownerUid:''};}
+function save(){
+ // Mientras se confirma si la cuenta sigue iniciada, la copia local
+ // de esa cuenta está apartada: no se pisa ni se sube una colección
+ // a medias. Lo que se añada en ese rato se fusiona al confirmar.
+ if(pendingSeries)return;
+ const p=JSON.stringify({app:'tomo-a-tomo',version:2,exportedAt:new Date().toISOString(),ownerUid:localOwner,series:state.series});
  try{const prev=localStorage.getItem(LS_KEY);if(prev)localStorage.setItem(LS_BACKUP,prev);}catch(e){}
  try{localStorage.setItem(LS_KEY,p);}
  catch(e){ // almacenamiento lleno: sacrificar cachés (se regeneran) y reintentar
@@ -87,6 +102,21 @@ function save(){const p=JSON.stringify({app:'tomo-a-tomo',version:2,exportedAt:n
   catch(_){try{localStorage.removeItem(LS_BACKUP);localStorage.setItem(LS_KEY,p);}
    catch(__){toast('No se pudo guardar: almacenamiento del navegador lleno. Exporta una copia en Ajustes.');}}}
  if(window.TomoCloud)TomoCloud.push(state.series);}
+// Limpia la colección del dispositivo tras cerrar sesión (la nube ya
+// quedó al día, o Víctor aceptó cerrar de todos modos). Deja una
+// estantería de invitado vacía y sin respaldo de la cuenta anterior.
+function clearLocalCollection(){
+ pendingSeries=null;state.series=[];localOwner='';
+ if(currentId||!$('#detail').classList.contains('hidden'))closeDetail();
+ currentId=null;navOpenId=null;
+ try{localStorage.removeItem(LS_KEY);localStorage.removeItem(LS_BACKUP);
+  localStorage.setItem(LS_KEY,JSON.stringify({app:'tomo-a-tomo',version:2,
+   exportedAt:new Date().toISOString(),ownerUid:'',series:[]}));
+  localStorage.removeItem(LS_BACKUP);}catch(e){}
+ settings.authDismissed=false;saveSettings();
+ renderLibrary();
+ if(!$('#view-summary').classList.contains('hidden'))renderSummary();
+}
 function loadSettings(){try{return Object.assign({contentLang:'es',askedLang:false,googleKey:''},JSON.parse(localStorage.getItem(LS_SETTINGS)||'{}'));}catch(e){return{contentLang:'es',askedLang:false,googleKey:''};}}
 function saveSettings(){try{localStorage.setItem(LS_SETTINGS,JSON.stringify(settings));}catch(e){}}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.add('hidden'),2800);}
@@ -1401,14 +1431,19 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
 syncSettings();renderLibrary();askLanguage();repairSavedSeries();
 // Recargar te deja donde estabas: misma pestaña y misma serie abierta.
 try{const nav=JSON.parse(localStorage.getItem(LS_NAV)||'{}');
+ navOpenId=nav.openId||null;
  if(nav.view&&nav.view!=='library'&&document.querySelector('#view-'+nav.view))show(nav.view);
- if(nav.openId&&state.series.some(x=>x.id===nav.openId))openDetail(nav.openId);
+ if(navOpenId&&state.series.some(x=>x.id===navOpenId))openDetail(navOpenId);
+ else if(navOpenId&&!pendingSeries)navOpenId=null; // serie que ya no está: no resucita
 }catch(e){}
 /* ---------- Cuenta y nube (Firebase, opcional) ---------- */
 // v2.17, como pidió Víctor: en Inicio, botones «Iniciar sesión» y
 // «Registrarse»; al registrarse se pide nombre de usuario y la app le
 // llama por ese nombre; para entrar, solo correo y contraseña.
-// Sin cuenta la app sigue en local como siempre, sin bloquear nada.
+// v2.18: arriba, botón «Cerrar sesión» en vez de «Mi cuenta», y el
+// progreso solo se ve con la cuenta iniciada: al cerrar se fuerza la
+// subida a la nube y se limpia la copia del dispositivo. Sin cuenta
+// la app sigue en local como invitado, sin bloquear nada.
 let cloudSt={configured:true,ready:false,user:null};
 const displayNameOf=u=>!u?'':(u.name||String(u.email||'').split('@')[0]||'coleccionista');
 const AUTH_ERRORS={'auth/invalid-email':'Ese correo no parece válido.',
@@ -1475,11 +1510,110 @@ function openAuthModal(mode){
  const first=form.querySelector('input');if(first)first.focus();
 }
 
+/* Quién tiene la sesión según Firebase: undefined = aún sin saber,
+ * null = sin sesión, uid = esa cuenta. La colección local solo se
+ * enseña si es de invitado o de la cuenta con sesión iniciada. */
+let sessionUid=undefined;
+function handleSession(st){
+ if(!st.ready){
+  // Sin poder conectar con Firebase no se puede confirmar el cierre:
+  // se enseña la copia local antes que dejar la estantería vacía sin
+  // conexión. Con sesión confirmada o cerrada manda lo de abajo.
+  if(st.initError&&pendingSeries){state.series=pendingSeries;pendingSeries=null;
+   renderLibrary();repairSavedSeries();}
+  return;
+ }
+ const uid=st.user?st.user.uid:null;
+ if(uid===sessionUid)return;
+ sessionUid=uid;
+ if(uid){
+  if(localOwner&&localOwner!==uid){
+   // Otra cuenta en este dispositivo: lo de la anterior no se enseña
+   // ni se fusiona; queda guardado en su propia cuenta.
+   pendingSeries=null;state.series=[];localOwner=uid;
+   if(currentId)closeDetail();
+   renderLibrary();
+  }else if(pendingSeries){
+   state.series=C.mergeLibraries(state.series,pendingSeries);
+   pendingSeries=null;localOwner=uid;
+   renderLibrary();repairSavedSeries();
+   if(navOpenId&&state.series.some(x=>x.id===navOpenId))openDetail(navOpenId);
+  }else localOwner=uid; // invitado que entra: su colección se fusiona en handleRemote
+ }else if(localOwner){
+  // Sesión cerrada (o caducada): el progreso deja de verse aquí.
+  clearLocalCollection();
+ }
+}
+// Llega la colección de la nube al entrar/registrarse: se fusiona con
+// la de invitado de este dispositivo sin perder marcados. Si la copia
+// local era de otra cuenta, no se mezcla (handleSession ya la quitó).
+function handleRemote(remote,uid){
+ if(uid&&sessionUid&&uid!==sessionUid)return; // respuesta de una sesión ya cambiada
+ const base=(!localOwner||localOwner===uid)?state.series:[];
+ const merged=C.mergeLibraries(base,remote);
+ const changed=JSON.stringify(merged.map(x=>x.id))!==JSON.stringify(base.map(x=>x.id))
+  ||merged.length!==base.length;
+ state.series=merged;localOwner=uid||localOwner;pendingSeries=null;
+ save();renderLibrary();
+ if(!$('#view-summary').classList.contains('hidden'))renderSummary();
+ repairSavedSeries();
+ if(navOpenId&&!currentId&&state.series.some(x=>x.id===navOpenId))openDetail(navOpenId);
+ toast(changed?'Colección sincronizada con tu cuenta':'Colección guardada en tu cuenta');
+}
+/* Cerrar sesión: primero se fuerza la subida de todo lo pendiente y
+ * se espera confirmación. Si la subida falla se avisa y NO se borra
+ * la copia local: reintentar, cancelar o cerrar de todos modos
+ * sabiendo que lo no subido se perdería en este dispositivo. */
+function requestSignOut(){
+ if(!cloudSt.user)return;
+ openModal(`<div class="authbox">
+  <div class="auth-head">${icon('logout')}<h2>Cerrar sesión</h2></div>
+  <p class="muted">Tu progreso queda guardado en tu cuenta y dejará de verse en este dispositivo hasta que vuelvas a iniciar sesión.</p>
+  <p class="auth-error hidden" id="signOutError" role="alert"></p>
+  <div class="row account-btns"><button type="button" id="signOutCancel">Cancelar</button>
+  <button type="button" class="primary" id="signOutConfirm">Cerrar sesión</button></div>
+  <button type="button" class="linkbtn hidden" id="signOutForce">Cerrar de todos modos</button>
+ </div>`);
+ $('#signOutCancel').onclick=closeModal;
+ $('#signOutConfirm').onclick=()=>doSignOut(false);
+ $('#signOutForce').onclick=()=>doSignOut(true);
+}
+async function doSignOut(force){
+ const btn=$('#signOutConfirm'),err=$('#signOutError'),forceBtn=$('#signOutForce');
+ if(!force){
+  btn.disabled=true;btn.textContent='Guardando en tu cuenta…';err.classList.add('hidden');
+  try{await TomoCloud.flush(state.series);}
+  catch(e){
+   err.textContent='No se pudo guardar tu progreso en la nube (¿sin conexión?). No he cerrado la sesión ni borrado nada de este dispositivo. Puedes reintentar, o cerrar de todos modos: los cambios que no se hayan subido se perderían en este dispositivo.';
+   err.classList.remove('hidden');
+   btn.disabled=false;btn.textContent='Reintentar';
+   forceBtn.classList.remove('hidden');
+   return;
+  }
+ }
+ btn.disabled=true;btn.textContent='Cerrando…';
+ try{await TomoCloud.signOut();}
+ catch(e){
+  err.textContent='No se pudo cerrar la sesión. Tu progreso sigue guardado en tu cuenta y en este dispositivo; inténtalo otra vez.';
+  err.classList.remove('hidden');
+  btn.disabled=false;btn.textContent='Reintentar';
+  return;
+ }
+ // handleSession limpia la copia local al ver la sesión cerrada;
+ // esto lo deja hecho igual si el aviso llegara después.
+ clearLocalCollection();
+ closeModal();show('library');
+ toast('Sesión cerrada. Tu progreso queda guardado en tu cuenta.');
+}
+
 function renderAccount(st){
  cloudSt=st;
+ handleSession(st);
  const name=displayNameOf(st.user);
  const hu=$('#headerUser');
  if(hu){hu.textContent=st.user?'Hola, '+name:'';hu.classList.toggle('hidden',!st.user);}
+ const hs=$('#headerSignOut');
+ if(hs){hs.classList.toggle('hidden',!st.user);hs.onclick=requestSignOut;}
  // --- Inicio (Estantería) ---
  const box=$('#accountBox');
  if(box){
@@ -1489,8 +1623,7 @@ function renderAccount(st){
    :`<div class="account"><p class="muted">Comprobando tu sesión…</p></div>`;
   else if(st.user)box.innerHTML=`<div class="account account-in">
     <div class="account-who"><span class="avatar">${icon('user')}</span>
-    <div><h2>Hola, ${esc(name)}</h2><p>Tu colección se guarda en tu cuenta${st.syncError?' (ojo: el último guardado no salió, se reintentará)':''}.</p></div></div>
-    <button id="accountGoSettings">Mi cuenta</button></div>`;
+    <div><h2>Hola, ${esc(name)}</h2><p>Tu colección se guarda en tu cuenta${st.syncError?' (ojo: el último guardado no salió, se reintentará)':''}. Al cerrar sesión dejará de verse en este dispositivo.</p></div></div></div>`;
   else if(settings.authDismissed)box.innerHTML=`<div class="account account-mini">
     <p>Estás usando la app sin cuenta, en este dispositivo.</p>
     <div class="row"><button id="accountLogin">Iniciar sesión</button>
@@ -1502,11 +1635,10 @@ function renderAccount(st){
     <div class="row account-btns"><button id="accountLogin" class="primary">${icon('login')} Iniciar sesión</button>
     <button id="accountRegister">Registrarse</button></div>
     <button id="accountSkip" class="linkbtn">Seguir sin cuenta</button></div>`;
-  const login=$('#accountLogin'),register=$('#accountRegister'),skip=$('#accountSkip'),go=$('#accountGoSettings');
+  const login=$('#accountLogin'),register=$('#accountRegister'),skip=$('#accountSkip');
   if(login)login.onclick=()=>openAuthModal('login');
   if(register)register.onclick=()=>openAuthModal('register');
   if(skip)skip.onclick=()=>{settings.authDismissed=true;saveSettings();renderAccount(cloudSt);};
-  if(go)go.onclick=()=>show('settings');
  }
  // --- Ajustes > Tu cuenta ---
  const cbox=$('#cloudBox');if(!cbox)return;
@@ -1515,14 +1647,14 @@ function renderAccount(st){
   ?`<p>No se pudo conectar con tu cuenta (¿sin conexión?). Tu colección sigue guardada en este dispositivo; cierra y reabre la app para reintentarlo.</p>`
   :`<p>Conectando con tu cuenta…</p>`;return;}
  if(st.user){
-  cbox.innerHTML=`<p>Hola, <b>${esc(name)}</b>. Sesión iniciada con <b>${esc(st.user.email)}</b>. Tu colección se guarda en la nube y se fusiona con la de este dispositivo sin perder tomos marcados.</p>
+  cbox.innerHTML=`<p>Hola, <b>${esc(name)}</b>. Sesión iniciada con <b>${esc(st.user.email)}</b>. Tu colección se guarda en la nube y solo se ve con tu sesión iniciada: al cerrar sesión se sube todo y se limpia la copia de este dispositivo.</p>
    ${st.syncError?`<p class="muted">Ojo: el último guardado en la nube no salió (${esc(st.syncError)}). Sigues guardando en este dispositivo y se reintentará con el siguiente cambio.</p>`:''}
    <form id="nameForm" class="authform">
     <label>Nombre de usuario<input name="username" type="text" maxlength="40" value="${esc(st.user.name||'')}" placeholder="Cómo quieres que te llame la app"></label>
     <p class="auth-error hidden" id="nameError" role="alert"></p>
     <div class="row"><button class="primary" type="submit" id="nameSave">Guardar nombre</button>
     <button type="button" id="cloudOut">Cerrar sesión</button></div></form>`;
-  $('#cloudOut').onclick=async()=>{await TomoCloud.signOut();toast('Sesión cerrada. Tu colección sigue en este dispositivo.');};
+  $('#cloudOut').onclick=requestSignOut;
   $('#nameForm').onsubmit=async e=>{
    e.preventDefault();
    const v=String(new FormData(e.target).get('username')||'').trim();
@@ -1541,11 +1673,5 @@ function renderAccount(st){
 }
 if(window.TomoCloud){
  TomoCloud.onChange(renderAccount);
- TomoCloud.init(remote=>{
-  const merged=C.mergeLibraries(state.series,remote);
-  const changed=JSON.stringify(merged.map(x=>x.id))!==JSON.stringify(state.series.map(x=>x.id))
-   ||merged.length!==state.series.length;
-  state.series=merged;save();renderLibrary();
-  toast(changed?'Colección sincronizada con tu cuenta':'Colección guardada en tu cuenta');
- });
+ TomoCloud.init(handleRemote);
 }
