@@ -1,5 +1,32 @@
 # Tomo a Tomo — rondas
 
+## v2.12 · 13 dic 2026 (local, sin subir — pendiente «Súbela al repo»)
+- Portadas 3 en 1 por ISBN, aprobado por Víctor. Índice propio en
+  `data/isbn-covers.json` (texto, sin imágenes en el repo, extensible a
+  más ediciones españolas): One Piece Planeta 3 en 1, 15 ISBN
+  verificados; Naruto Jump Remix, 17 ISBN (18-24 aún sin ISBN ni
+  producto). Cadena por tomo: exacta ya localizada → Casa del Libro
+  por ISBN (`imagessl.casadellibro.com/a/l/t5/…`, sin marca de agua,
+  404 limpio) → Open Library por ISBN → ficha numerada. En la ficha del
+  tomo se usa el tamaño t7 de Casa del Libro. Mecanismo general: si
+  `editions.json` de Open Library trae ISBN español validado (prefijo
+  97884/97913 y dígito de control) para esa edición y número, también
+  se construyen esas URL como respaldo de la portada exacta.
+- Series ya guardadas con fichas numeradas en tomos cubiertos por el
+  índice se reparan solas al abrir, sin perder marcados. El índice se
+  precachea en el service worker.
+- Probado en Chromium real, APIs reales, mangabaka.org bloqueado
+  (batería `~/workspace/tomo-pruebas/v212.js`, 5/5 PASS, dos pasadas):
+  One Piece selector 17 ediciones, Planeta 114/15, modal ~155 ms;
+  One Piece 3 en 1 portadas cargadas de verdad **15/15** (12 servidas
+  por Casa del Libro, resto exactas de Open Library); Naruto selector
+  72/24; Naruto Jump Remix cargadas **17/24**, 18-24 ficha numerada;
+  reparación de serie degradada a fichas con marcados 2,1 intactos.
+  Capturas `v212-onepiece-3en1.png` y `v212-naruto-jumpremix.png` en
+  `~/workspace/tomo-pruebas/`, números impresos coincidiendo.
+- Marca «Tomo a Tomo v2.12 · 13 dic 2026», caché `tomo-a-tomo-v2-12`.
+  Datos `tomoatomo_v1` compatibles; Firebase aparcado.
+
 ## v2.10 · 13 dic 2026 (local, sin subir — pendiente «Súbela al repo»)
 - Segunda pasada adversarial (172 pruebas A01–A172 en PRUEBAS-2026-12-13.md):
   escenario exacto de Víctor, bloqueos por fuente, 12 series nuevas,

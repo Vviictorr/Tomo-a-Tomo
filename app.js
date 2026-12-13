@@ -572,6 +572,55 @@ function applyFallback(m,hit){
  m._fallbackDate=hit.generatedAt||'';
  return !!(m.publishers&&m.publishers.length);
 }
+
+/* Portadas exactas por ISBN (data/isbn-covers.json, en la propia web):
+   Casa del Libro sirve la portada exacta de cada tomo a partir de su
+   ISBN en castellano, sin marca de agua y con 404 limpio si no existe;
+   Open Library por ISBN queda de reserva y la ficha numerada al final.
+   Los 3 en 1 apenas constan en Open Library (One Piece 3/15, Naruto
+   6/24 en v2.11); con ISBN verificado: One Piece 15/15, Naruto 17/24
+   (18-24 aún sin ISBN ni producto). Índice extensible a más ediciones
+   españolas sin tocar la lógica. */
+let isbnIndex=null,isbnIndexJob=null;
+function loadIsbnIndex(){
+ if(isbnIndex)return Promise.resolve(isbnIndex);
+ if(!isbnIndexJob)isbnIndexJob=fetchJson('data/isbn-covers.json',{},8000)
+  .then(d=>{isbnIndex=(d&&Array.isArray(d.editions))?d.editions:[];return isbnIndex;})
+  .catch(()=>{isbnIndex=[];return isbnIndex;});
+ return isbnIndexJob;
+}
+function validIsbn13(raw){
+ const isbn=String(raw||'').replace(/[^0-9Xx]/g,'');
+ if(!/^\d{13}$/.test(isbn))return '';
+ let sum=0;for(let i=0;i<12;i++)sum+=Number(isbn[i])*(i%2?3:1);
+ return (10-(sum%10))%10===Number(isbn[12])?isbn:'';
+}
+const casaDelLibroCover=isbn=>{const v=validIsbn13(isbn);
+ return v?`https://imagessl.casadellibro.com/a/l/t5/${v.slice(-2)}/${v}.jpg`:'';};
+const openLibraryIsbnCover=isbn=>{const v=validIsbn13(isbn);
+ return v?`https://covers.openlibrary.org/b/isbn/${v}-L.jpg?default=false`:'';};
+const isbnCoverChain=isbn=>[casaDelLibroCover(isbn),openLibraryIsbnCover(isbn)].filter(Boolean);
+// ISBN español (prefijo 97884/97913) con dígito de control válido: solo
+// esos se usan para construir portadas fuera del índice propio.
+const spanishIsbn=isbn=>{const v=validIsbn13(isbn);
+ return /^(97884|97913)/.test(v)?v:'';};
+function isbnIndexEntry(title,edition){
+ if(!isbnIndex||!edition)return null;
+ const wantTitle=C.normalizeTitle(title);
+ const wantPub=C.normalizeTitle((C.canonicalPublisher(edition.publisher)||{}).name||edition.publisher||'');
+ const wantKey=edition.editionKey||C.editionKeyOf(edition);
+ const lang=String(edition.language||'').toLowerCase();
+ return isbnIndex.find(e=>{
+  if(C.normalizeTitle(e.title)!==wantTitle)return false;
+  const pub=C.normalizeTitle((C.canonicalPublisher(e.publisher)||{}).name||e.publisher||'');
+  if(wantPub&&pub!==wantPub)return false;
+  const sameKey=e.editionKey===wantKey||
+   (['deluxe','3in1'].includes(e.editionKey)&&['deluxe','3in1'].includes(wantKey));
+  if(!sameKey)return false;
+  if(lang&&e.language&&lang!==String(e.language).toLowerCase()&&
+     !(lang==='es-la'&&e.language==='es'))return false;
+  return true;})||null;
+}
 // MangaBaka en vivo cuando responde; si no, índice empaquetado. Una sola
 // llamada en curso por serie y caché negativa: nada de gastar cuota con
 // precargas ni reintentos automáticos (límite 30/min, ráfaga 5; si hay
@@ -641,7 +690,11 @@ async function chooseEdition(m,wishlist){
   let editions=C.mergeEditions(C.parsePublisherEditions(m.publishers||[]),
     C.editionsFromBooks(books,m.title),m);
   editions.forEach(e=>{if(!e.coverCandidates?.length){
-    e.coverCandidates=editionCoverFromBooks(books,e,m.title);e.cover=e.coverCandidates[0]||'';}});
+    e.coverCandidates=editionCoverFromBooks(books,e,m.title);e.cover=e.coverCandidates[0]||'';}
+   const isbnEntry=isbnIndexEntry(m.title,e);
+   if(isbnEntry&&isbnEntry.volumes&&isbnEntry.volumes[1]){
+    e.coverCandidates=coverList(e.coverCandidates,isbnCoverChain(isbnEntry.volumes[1]));
+    if(!e.cover)e.cover=e.coverCandidates[0]||'';}});
   const groups=C.groupEditions(editions,wantedEdition);
   const flat=groups.flatMap(g=>g.editions);
   const langName=l=>({es:'Español','es-la':'Español (Latinoamérica)',ca:'Català',en:'English',ja:'Japonés',ko:'Coreano',zh:'Chino'}[String(l||'').toLowerCase()]||l||'');
@@ -670,6 +723,7 @@ async function chooseEdition(m,wishlist){
   if(retry)retry.onclick=()=>{bakaFailAt.delete(C.normalizeTitle(m.title));chooseEdition(m,wishlist);};
  };
  render();
+ loadIsbnIndex().then(()=>render());
  const jobs=[];
  // Siempre: índice empaquetado al instante + MangaBaka en vivo si llega.
  jobs.push(ensureMangaBaka(m).then(ok=>{bakaOk=ok;})
@@ -698,7 +752,7 @@ async function fetchMangaDexCovers(id){
  const out={};for(const[k,v]of Object.entries(covers))out[k]=v.url;return out;
 }
 async function buildVolumeData(m,edition,books){
- const covers={},candidates={},kind={},meta={};
+ const covers={},candidates={},kind={},meta={},validatedIsbns={};
  const per=edition.volumesPerBook||1;
  // 1) Libros exactos de ESTA edición y número: portada exacta.
  const exactBooks=booksForEdition(books,edition,m.title);
@@ -756,12 +810,37 @@ async function buildVolumeData(m,edition,books){
    if(entry){
     const url='https://covers.openlibrary.org/b/id/'+entry.covers[0]+'-M.jpg';
     candidates[n]=[url];covers[n]=url;kind[n]='edition';
+    const entryIsbn=spanishIsbn((entry.isbn_13||[])[0]||'');
+    if(entryIsbn)validatedIsbns[n]=entryIsbn;
     meta[n]={title:entry.title||'',isbn:(entry.isbn_13||[])[0]||'',
      publisher:edition.publisher,
      year:entry.publish_date?Number(String(entry.publish_date).slice(-4))||null:null,
      source:'openlibrary'};
    }
   }));
+ }
+ // 3) Portadas por ISBN: índice propio verificado (3 en 1) y, en
+ // general, ISBN español validado en editions.json para esa edición y
+ // número. Cadena: exacta ya localizada -> Casa del Libro por ISBN ->
+ // Open Library por ISBN -> ficha numerada. Si Casa del Libro da 404,
+ // imgFallback cae a la siguiente sin romper la rejilla.
+ const isbnEntry=isbnIndexEntry(m.title,edition)||
+   (await loadIsbnIndex(),isbnIndexEntry(m.title,edition));
+ const indexVolumes=(isbnEntry&&isbnEntry.volumes)||{};
+ const isbnNums=new Set([...Object.keys(indexVolumes),...Object.keys(validatedIsbns)]
+   .map(n=>parseInt(n,10)).filter(n=>n>0));
+ for(const n of isbnNums){
+  const isbn=validIsbn13(indexVolumes[n]||validatedIsbns[n]||'');
+  if(!isbn)continue;
+  const chain=isbnCoverChain(isbn);
+  if(candidates[n]&&kind[n]==='edition'){
+   candidates[n]=coverList(candidates[n],chain);
+  }else{
+   candidates[n]=chain;covers[n]=chain[0];kind[n]='edition';
+  }
+  meta[n]={...(meta[n]||{}),isbn,
+   publisher:(meta[n]&&meta[n].publisher)||edition.publisher,
+   source:(meta[n]&&meta[n].source)||'isbn-index'};
  }
  // Total SOLO de esta edición: cifra de la edición o tomos exactos
  // localizados. Nunca el máximo de libros de otra edición.
@@ -815,6 +894,19 @@ function needsRepair(s){
   const k=s.volumeCoverKind?.[n];
   if(k&&k!=='edition'&&k!=='none')return true;
   if(n<=3&&!s.volumeCoverCandidates?.[n]?.length&&!s.volumeCovers?.[n])return true;
+ }
+ // Series guardadas antes del índice ISBN: si el índice cubre tomos que
+ // aún salen con ficha numerada (o sin la cadena por ISBN), se reparan
+ // solas al abrir sin perder marcados.
+ const isbnEntry=isbnIndexEntry(s.title,{publisher:s.publisher,
+  language:s.editionLanguage,editionKey:C.editionKeyOf(s),editionName:s.editionName});
+ if(isbnEntry&&isbnEntry.volumes){
+  for(const n of Object.keys(isbnEntry.volumes)){
+   if(+n>(s.totalVolumes||0))continue;
+   const chain=s.volumeCoverCandidates?.[n]||[];
+   if(s.volumeCoverKind?.[n]!=='edition'||
+      !chain.some(u=>/imagessl\.casadellibro\.com/.test(u)))return true;
+  }
  }
  return false;
 }
@@ -870,6 +962,7 @@ async function refreshSeries(s,manual){
 let repairRunning=false;
 async function repairSavedSeries(){
  if(repairRunning)return;repairRunning=true;
+ await loadIsbnIndex();
  for(const s of state.series){if(needsRepair(s)){try{await refreshSeries(s,false);}catch(e){}}}
  repairRunning=false;
 }
@@ -971,7 +1064,7 @@ function renderDetail(){
 function openVolume(s,n,setVol){
  const meta=s.volumeMeta?.[n]||{},v=s.volumes[n-1],coverKind=s.volumeCoverKind?.[n]||'';
  const info=C.volumePriceInfo(s,n);
- openModal(`<div class="vol-detail">${imgTag(volumeCandidates(s,n),"Portada del tomo "+n)}
+ openModal(`<div class="vol-detail">${imgTag(volumeCandidates(s,n).map(u=>u.replace('imagessl.casadellibro.com/a/l/t5/','imagessl.casadellibro.com/a/l/t7/')),"Portada del tomo "+n)}
  <div><h2 style="margin:0">${esc(s.title)}</h2><p><b>Tomo ${n}</b>${s.editionName?' · '+esc(s.editionName):''}</p>
  ${meta.contains?`<p>Reúne los ${esc(meta.contains.toLowerCase())} de la edición normal.</p>`:''}
  ${coverKind==='edition'?'<p class="muted">Portada exacta de esta edición y este número, localizada en catálogos de libros.</p>':''}
