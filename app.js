@@ -337,13 +337,6 @@ function renderResults(){
 /* ---------- Ediciones y portadas por tomo ---------- */
 function langRank(l){l=String(l||'').toLowerCase();
  if(l==='es')return 0;if(l.startsWith('es'))return 1;if(l==='ca')return 2;if(l==='en')return 3;return 4;}
-function sortEditions(list){
- return list.sort((a,b)=>{
-  const matchW=e=>wantedEdition&&(e.editionKey===wantedEdition.key||(['deluxe','3in1'].includes(e.editionKey)&&['deluxe','3in1'].includes(wantedEdition.key)));
-  const aw=matchW(a)?0:1;
-  const bw=matchW(b)?0:1;
-  return aw-bw||langRank(a.language)-langRank(b.language)||(b.totalVolumes||0)-(a.totalVolumes||0);});
-}
 async function bookEditions(title){
  const queries=[title,title+' omnibus',title+' deluxe',title+' 3 en 1',
   title+' nº 01',title+' nº 1',title+' 3 en 1 Planeta',title+' Jump Remix',title+' edición integral'];
@@ -369,33 +362,19 @@ function editionCoverFromBooks(books,edition){
   .sort((a,b)=>a.n-b.n);
  return exact.length?coverList(exact[0].b.coverCandidates,exact[0].b.cover):[];
 }
-function editionsFromBooks(books){
- const map=new Map();
- for(const b of books){const p=C.parseBookVolume(b.title,b.subtitle);if(!p.edition||!p.volumeNumber)continue;
-  // Un mismo libro en Open Library trae TODAS sus editoriales/idiomas
-  // (Naruto #1-3: Carlsen, Shueisha, Planeta Cómic, Viz…): hay que crear
-  // edición por cada editorial, no solo la primera, o Planeta nunca sale.
-  const pubs=(b.publishers&&b.publishers.length?b.publishers:[b.publisher||'']).filter(Boolean);
-  const lang=(b.languages||[]).includes('spa')?'es':((b.languages||[])[0]==='spa'?'es':((b.languages||[])[0]||''));
-  for(const pub of (pubs.length?pubs:[''])){
-   const key=C.normalizeTitle(pub)+'|'+p.edition.key+'|'+lang;
-   if(!map.has(key))map.set(key,{name:(pub?pub+' · ':'')+p.edition.label,publisher:pub,
-    language:lang,format:p.edition.label,editionKey:p.edition.key,volumesPerBook:p.edition.perBook,
-    totalVolumes:0,note:'Detectada en catálogos de libros',source:b.source,cover:'',coverCandidates:[]});
-   const e=map.get(key);
-   e.totalVolumes=Math.max(e.totalVolumes,p.editionTotal||p.volumeNumber);
-  }}
- // portada de la edición: la del tomo más bajo localizado de esa editorial
- for(const e of map.values()){const c=editionCoverFromBooks(books,e);
-  e.coverCandidates=c;e.cover=c[0]||'';}
- return [...map.values()];
-}
 async function ensureMangaBaka(m){
- if(m.publishers?.length&&m.totalVolumes)return m;
+ const parsed=C.parsePublisherEditions(m.publishers||[]);
+ if(parsed.length&&parsed.some(e=>e.editionKey==='standard')&&m.totalVolumes)return m;
  try{const found=await searchMangaBaka(m.title);
-  const exact=found.find(x=>C.normalizeTitle(x.title)===C.normalizeTitle(m.title))||found[0];
-  if(exact){if(!m.publishers?.length)m.publishers=exact.publishers||[];
+  const exact=found.find(x=>C.normalizeTitle(x.title)===C.normalizeTitle(m.title))
+   ||found.find(x=>C.normalizeTitle(C.stripEditionWords(x.title))===C.normalizeTitle(C.stripEditionWords(m.title)))
+   ||found[0];
+  if(exact){
+   const seen=new Set((m.publishers||[]).map(x=>C.normalizeTitle(x.name)+'|'+(x.language||'')));
+   m.publishers=[...(m.publishers||[]),...(exact.publishers||[])
+     .filter(x=>!seen.has(C.normalizeTitle(x.name)+'|'+(x.language||'')))];
    if(!m.totalVolumes)m.totalVolumes=exact.totalVolumes||0;
+   if(!m.status)m.status=exact.status;
    m.sourceIds={...(m.sourceIds||{}),mangabaka:exact.sourceId};
    m.coverCandidates=coverList(m.coverCandidates,exact.coverCandidates,exact.cover);
    if(!m.cover)m.cover=exact.cover;}}catch(e){}
@@ -404,44 +383,32 @@ async function ensureMangaBaka(m){
 async function chooseEdition(m,wishlist){
  openModal(`<h2>${icon('layers')} Elige edición</h2><p><b>${esc(m.title)}</b></p><p class="muted">Consultando ediciones en MangaBaka, Open Library${settings.googleKey?' y Google Books':''}…</p>`);
  await ensureMangaBaka(m);
- let editions=C.parsePublisherEditions(m.publishers||[]);
  let books=[];
  try{books=await bookEditions(m.title);}catch(e){}
- for(const e of editionsFromBooks(books)){
-  const existing=editions.find(x=>x.editionKey===e.editionKey&&
-   C.normalizeTitle(x.publisher)===C.normalizeTitle(e.publisher)&&
-   (!x.language||!e.language||x.language===e.language));
-  if(existing){ // misma edición: se queda el total de MangaBaka, se suma su portada
-   if(!existing.coverCandidates?.length){existing.coverCandidates=e.coverCandidates;existing.cover=e.cover;}
-   if(!existing.totalVolumes)existing.totalVolumes=e.totalVolumes;
-  }else editions.push(e);}
- // portada exacta para ediciones de MangaBaka sin portada de libro aún
+ // TODAS las ediciones conocidas: normal, 3 en 1, deluxe, kanzenban…,
+ // agrupadas por idioma. La buscada va primera de su grupo, sin ocultar
+ // las demás (antes, si MangaBaka no llegaba, solo salían recopilatorias).
+ let editions=C.mergeEditions(C.parsePublisherEditions(m.publishers||[]),
+   C.editionsFromBooks(books),m);
  editions.forEach(e=>{if(e.editionKey!=='standard'&&!e.coverCandidates?.length){
    e.coverCandidates=editionCoverFromBooks(books,e);e.cover=e.coverCandidates[0]||'';}});
- if(!editions.length)editions=[{name:'Edición normal',publisher:'',language:'',format:'Edición normal',
-  editionKey:'standard',volumesPerBook:1,totalVolumes:m.totalVolumes||0,note:'',source:m.source}];
- // total estándar de la serie si la edición normal no trae cifra (nunca 0/0
- // si la serie tiene tomos conocidos en alguna fuente)
- editions.forEach(e=>{if(e.editionKey==='standard'&&!e.totalVolumes)e.totalVolumes=m.totalVolumes||0;});
- // Serie terminada: el recopilatorio completo son ceil(tomos/reunidos)
- // (Naruto 72 en 3 en 1 = 24). En series en curso NO se infiere: Planeta
- // One Piece 3 en 1 lleva 15, no 39.
- if(/finish|complet/i.test(String(m.status||''))&&m.totalVolumes)
-  editions.forEach(e=>{if(e.volumesPerBook>1)
-   e.totalVolumes=Math.max(e.totalVolumes||0,Math.ceil(m.totalVolumes/e.volumesPerBook));});
- sortEditions(editions);
+ const groups=C.groupEditions(editions,wantedEdition);
+ const flat=groups.flatMap(g=>g.editions);
  const langName=l=>({es:'Español','es-la':'Español (Latinoamérica)',ca:'Català',en:'English',ja:'Japonés',ko:'Coreano',zh:'Chino'}[String(l||'').toLowerCase()]||l||'');
- openModal(`<h2>${icon('layers')} Elige edición</h2><p><b>${esc(m.title)}</b>
- ${wantedEdition?`· buscabas <b>${esc(wantedEdition.label)}</b>`:''}</p>
- <p class="muted">El número de tomos lo dan las bases de datos según la edición; si la serie sigue, la app lo actualiza sola.</p>
- ${editions.map((e,i)=>`<button class="edition ${i===0?'recommended':''}" data-ed="${i}">
+ const matchW=e=>wantedEdition&&(e.editionKey===wantedEdition.key||(['deluxe','3in1'].includes(e.editionKey)&&['deluxe','3in1'].includes(wantedEdition.key)));
+ const edBtn=e=>{const i=flat.indexOf(e);return `<button class="edition ${matchW(e)?'recommended':''}" data-ed="${i}">
   ${imgTag(e.editionKey==='standard'?coverList(e.coverCandidates,m.cover,m.coverCandidates)
     :coverList(e.coverCandidates,e.cover,editionPlaceholder(m.title,e.name)),"")}<span>
-  <h4>${esc(e.name)}${i===0&&wantedEdition?' · la edición que buscabas':''}</h4>
+  <h4>${esc(e.name)}${matchW(e)?' · la edición que buscabas':''}</h4>
   <p>${e.totalVolumes?e.totalVolumes+' tomos conocidos':'Tomos por confirmar en las fuentes'}${e.language?' · '+esc(langName(e.language)):''}
   ${e.volumesPerBook>1?' · cada libro reúne '+e.volumesPerBook+' tomos':''}</p>
-  ${e.note?`<p>${esc(e.note)}</p>`:''}</span></button>`).join('')}`);
- document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>addSeries(m,editions[+b.dataset.ed],wishlist,books));
+  ${e.note?`<p>${esc(e.note)}</p>`:''}</span></button>`;};
+ openModal(`<h2>${icon('layers')} Elige edición</h2><p><b>${esc(m.title)}</b>
+ ${wantedEdition?`· buscabas <b>${esc(wantedEdition.label)}</b>`:''}</p>
+ <p class="muted">${flat.length} ediciones conocidas en las fuentes, agrupadas por idioma. El número de tomos lo dan las bases de datos según la edición; si la serie sigue, la app lo actualiza sola.</p>
+ ${groups.map(g=>`<h3 class="ed-group">${esc(g.label)} <small>(${g.editions.length})</small></h3>`+
+   g.editions.map(edBtn).join('')).join('')}`);
+ document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>addSeries(m,flat[+b.dataset.ed],wishlist,books));
 }
 async function mangaDexIdFor(m){
  if(m.sourceIds?.mangadex)return m.sourceIds.mangadex;

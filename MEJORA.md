@@ -110,3 +110,30 @@ portadas por tomo, estadísticas por año, compartir estantería.
   Open Library (7800206, 7489564, 7659496; por ISBN 9788410471030 también).
 - Marca v2.4, caché tomo-a-tomo-v2-4. Datos compatibles.
 - Verificado: node --check, tests parser/ediciones, servidor local 200.
+
+## v2.5 · 13 dic 2026 (local, sin subir)
+- Fallo: el selector enseñaba solo ediciones 3 en 1. Causa: `editionsFromBooks`
+  descartaba los libros de edición normal (`if(!p.edition) continue`), así que
+  si MangaBaka no llegaba (o el resultado venía de otra fuente y
+  `ensureMangaBaka` no rellenaba editoriales), solo quedaban recopilatorias.
+- Arreglo: lógica de ediciones a `core.js` (`editionsFromBooks`,
+  `mergeEditions`, `groupEditions`). Los libros crean también edición normal;
+  `mergeEditions` garantiza siempre al menos una normal aunque solo consten
+  recopilatorias; `ensureMangaBaka` reintenta si faltan editoriales o normal.
+  Selector agrupado por idioma (español primero, buscada primera de su grupo,
+  normal antes que recopilatoria) con contador, sin ocultar ninguna.
+- Calidad: Open Library agrega editoriales+idiomas sin emparejar (salían 51
+  «ediciones» de Naruto). Editorial canonicalizada con idioma real
+  (Planeta/Norma/Ivrea/Panini es, VIZ/Dark Horse en, Carlsen de…); normal de
+  editorial desconocida se descarta; «35 3-in-1 Omnibuses» ya no se lee como
+  1 (VIZ One Piece 35); Deluxe y 3 en 1 de la misma editorial se unen
+  (Berserk Dark Horse 14); serie terminada + editorial MangaBaka sin cifra =
+  total de la serie (Norma Solo Leveling 15, Planeta Naruto 72).
+- Verificado con llamadas reales MangaBaka + Open Library: Naruto 14
+  ediciones (Planeta normal 72 y 3 en 1 24, VIZ 72/24…), One Piece 12
+  (Planeta 114/15, VIZ 111/35…), Fairy Tail 10 (Norma 63, Kodansha 3 en 1
+  21…), One-Punch Man 9 (Ivrea España 27 conocidos, VIZ 32…), Berserk 13
+  (Panini España 43, Dark Horse normal 42 y omnibus 14, Panini Deluxe…),
+  Solo Leveling 16 (Norma 15, Ize Press 15, cofre Yen…). Tests: buscar
+  «Naruto» y «Naruto 3 en 1» devuelve ambas clases; sin MangaBaka también.
+- Marca v2.5, caché tomo-a-tomo-v2-5. Datos compatibles, sin subir.

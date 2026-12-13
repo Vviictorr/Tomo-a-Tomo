@@ -172,14 +172,16 @@
       if(!segments.length) segments=[''];
       segments.forEach(function(seg){
         var plus=seg.match(/(\d+)\s*\+\s*(\d+)\s*(?:volumes?|tomos)/i);
-        var m=seg.match(/(\d+)\s*\+?\s*(?:volumes?|vol[uú]menes|tomos|issues?|omnibuses|omnibus)?/i);
+        var m=seg.match(/^(\d+)\s+(?:3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1|omnibus|deluxe|kanzenban)\b/i) || seg.match(/(\d+)\s*\+?\s*(?:volumes?|vols?\.?|vol[uú]menes|tomos|issues?|omnibuses|omnibus)\b/i);
         var count=plus?parseInt(plus[1],10)+parseInt(plus[2],10):(m?parseInt(m[1],10):0);
         if(/chapters|cap[ií]tulos/i.test(seg) && !/volumes?|tomos|omnibus/i.test(seg)) count=0;
         if(count>2000) count=0;
+        if(count===1&&/(?:en|in)\s*[- ]?\s*1\s+(?:omnibuses|omnibus)/i.test(seg)) count=0; // «3-in-1 Omnibus» sin cifra
         var ed=detectEdition(seg+' '+pub.name);
         var format=ed?ed.label:(/tankoubon|tankobon/i.test(seg)?'Tankōbon':'Edición normal');
         // skip pure chapter/digital notes with no volume count and no format
         if(!count && !ed && /chapters|digital|defunct|cancel/i.test(seg)) return;
+        if(!count && /^(manga plus|webtoon|tapas|tappytoon|pocket comics|webcomics|webnovel|manta|comikey)/i.test(pub.name)) return; // plataforma digital, no edición en papel
         out.push({name:pub.name+' · '+format,publisher:pub.name,language:pub.language||'',
           format:format,editionKey:ed?ed.key:'standard',volumesPerBook:ed?ed.perBook:1,
           totalVolumes:count,note:seg,source:'mangabaka'});
@@ -242,6 +244,144 @@
     var want=normalizeTitle(edition.publisher);
     return pubs.some(function(p){var n=normalizeTitle(p);return n&&(n===want||n.indexOf(want)>=0||want.indexOf(n)>=0);});
   }
+
+  // Ediciones desde catálogos de libros: TODAS, también la normal.
+  // Antes solo se creaban las recopilatorias (if(!p.edition) continue), así
+  // que si MangaBaka no respondía el selector enseñaba solo 3 en 1.
+
+  // Open Library agrega TODAS las editoriales e idiomas de una obra en un
+  // registro, sin emparejarlos: sin canonicalizar salían 51 «ediciones» de
+  // Naruto con idiomas inventados. Editorial conocida -> nombre e idioma
+  // reales; desconocida en edición normal -> se descarta (la normal ya la
+  // garantiza mergeEditions y MangaBaka trae las editoriales de verdad).
+  var PUBLISHER_CANON=[
+    [/planeta/i,'Planeta Cómic','es'],[/norma/i,'Norma Editorial','es'],
+    [/ivrea.*argentina/i,'Ivrea Argentina','es-la'],[/ivrea/i,'Ivrea España','es'],
+    [/panini.*m[eé]xico/i,'Panini Manga México','es-la'],
+    [/panini.*argentina/i,'Panini Manga Argentina','es-la'],
+    [/panini.*brasil/i,'Panini Manga Brasil','pt-br'],
+    [/panini.*espa/i,'Panini Manga España','es'],[/^panini( manga| comics)?$/i,'Panini Manga','es'],
+    [/mangaline/i,'MangaLine Ediciones','es'],[/editorial vid/i,'Editorial Vid','es-la'],
+    [/toukan/i,'Editorial Toukan','es-la'],
+    [/viz|shonen jump/i,'VIZ Media','en'],[/dark horse/i,'Dark Horse Manga','en'],
+    [/kodansha (america|comics|manga)/i,'Kodansha Manga','en'],
+    [/yen press/i,'Yen Press','en'],[/del rey/i,'Del Rey','en'],
+    [/seven seas/i,'Seven Seas','en'],[/tokyopop/i,'TOKYOPOP','en'],
+    [/ize press/i,'Ize Press','en'],
+    [/shueisha|集英社/i,'Shueisha','ja'],[/^kodansha$/i,'Kodansha','ja'],
+    [/hakusensha/i,'Hakusensha','ja'],[/square enix/i,'Square Enix','ja'],
+    [/carlsen/i,'Carlsen','de'],[/altraverse/i,'Altraverse','de'],
+    [/gl[eé]nat/i,'Glénat','fr'],[/^kana$/i,'Kana','fr'],[/pika/i,'Pika Édition','fr'],
+    [/kurokawa/i,'Kurokawa','fr'],[/devir/i,'Devir','pt'],
+    [/star comics/i,'Star Comics','it'],[/komik/i,'Komik Şeyler','tr']];
+  function canonicalPublisher(name){
+    var n=String(name||'').trim(); if(!n) return null;
+    for(var i=0;i<PUBLISHER_CANON.length;i++)
+      if(PUBLISHER_CANON[i][0].test(n)) return {name:PUBLISHER_CANON[i][1],language:PUBLISHER_CANON[i][2]};
+    return null;
+  }
+  function editionsFromBooks(books){
+    var map={};
+    (books||[]).forEach(function(b){
+      var p=parseBookVolume(b.title,b.subtitle);
+      if(!p.volumeNumber) return;
+      var ed=p.edition||{key:'standard',label:'Edición normal',perBook:1};
+      var pubs=(b.publishers&&b.publishers.length?b.publishers:[b.publisher||'']).filter(Boolean);
+      if(!pubs.length) pubs=[''];
+      var langs=(b.languages||[]).map(function(x){return String(x).toLowerCase();});
+      var docLang=langs.length===1?({spa:'es',cat:'ca',eng:'en',jpn:'ja',kor:'ko',chi:'zh',zho:'zh'}[langs[0]]||langs[0]):'';
+      pubs.forEach(function(pub){
+        var canon=canonicalPublisher(pub);
+        // Edición normal de editorial desconocida: ruido de la agregación
+        // de Open Library, fuera. Recopilatoria desconocida sí se guarda.
+        if(/^(generic|independently published|unknown|desconocida)$/i.test(pub.trim())) return;
+        if(!canon&&ed.key==='standard'&&pubs.length>1) return;
+        var name=canon?canon.name:pub;
+        var lang=canon?canon.language:docLang;
+        var k=normalizeTitle(name)+'|'+ed.key+'|'+lang;
+        if(!map[k]) map[k]={name:(name?name+' · ':'')+ed.label,publisher:name,language:lang,
+          format:ed.label,editionKey:ed.key,volumesPerBook:ed.perBook,totalVolumes:0,
+          note:'Detectada en catálogos de libros',source:b.source||'openlibrary',
+          cover:'',coverCandidates:[],_coverVol:1e9,_maxVol:0};
+        var e=map[k];
+        e._maxVol=Math.max(e._maxVol,p.editionTotal||p.volumeNumber);
+        var cands=(b.coverCandidates&&b.coverCandidates.length?b.coverCandidates:(b.cover?[b.cover]:[]))
+          .filter(function(u){return typeof u==='string'&&u;});
+        if(cands.length&&p.volumeNumber<e._coverVol){e._coverVol=p.volumeNumber;
+          e.coverCandidates=cands.slice(0,8);e.cover=cands[0];}
+      });
+    });
+    return Object.keys(map).map(function(k){var e=map[k];
+      // Solo consta el tomo 1: total desconocido, no «1 tomo conocido»
+      e.totalVolumes=e._maxVol>1?e._maxVol:0;
+      delete e._coverVol;delete e._maxVol;return e;});
+  }
+  // Fusiona ediciones de MangaBaka + libros sin ocultar ninguna clase:
+  // misma editorial+formato+idioma se une (total mayor, portada de libros),
+  // y SIEMPRE queda al menos una edición normal aunque solo consten
+  // recopilatorias en las fuentes que respondieron.
+  function mergeEditions(publisherEditions,bookEditions,series){
+    series=series||{};
+    var out=(publisherEditions||[]).map(function(e){var c=Object.assign({},e);
+      c._bakaNoCount=e.source==='mangabaka'&&!e.totalVolumes;return c;});
+    (bookEditions||[]).forEach(function(e){
+      var existing=null;
+      for(var i=0;i<out.length;i++){var x=out[i];
+        if((x.editionKey===e.editionKey||(['deluxe','3in1'].indexOf(x.editionKey)>=0&&['deluxe','3in1'].indexOf(e.editionKey)>=0))&&normalizeTitle((canonicalPublisher(x.publisher)||{}).name||x.publisher)===normalizeTitle(e.publisher)&&
+           (!x.language||!e.language||x.language===e.language)){existing=x;break;}}
+      if(existing){
+        if(!existing.coverCandidates||!existing.coverCandidates.length){
+          existing.coverCandidates=e.coverCandidates||[];existing.cover=e.cover||'';}
+        if(!existing.totalVolumes) existing.totalVolumes=e.totalVolumes||0;
+        if(!existing.language) existing.language=e.language||'';
+      }else out.push(Object.assign({},e));
+    });
+    var total=series.totalVolumes||0;
+    out.forEach(function(e){
+      if(e.editionKey==='standard'&&!e.totalVolumes) e.totalVolumes=total;
+    });
+    if(/finish|complet/i.test(String(series.status||''))&&total)
+      out.forEach(function(e){
+        // Planeta Naruto: los libros localizados llegan al 69 de 72
+        if(e.editionKey==='standard'&&
+           (e.totalVolumes>=total*0.8||e._bakaNoCount)&&
+           !/defunct|dropped|cancel/i.test(e.note||'')) e.totalVolumes=total;
+        if(e.volumesPerBook>1)
+        e.totalVolumes=Math.max(e.totalVolumes||0,Math.ceil(total/e.volumesPerBook));});
+    out.forEach(function(e){delete e._bakaNoCount;});
+    if(!out.some(function(e){return e.editionKey==='standard';}))
+      out.push({name:'Edición normal',publisher:'',language:'',format:'Edición normal',
+        editionKey:'standard',volumesPerBook:1,totalVolumes:total,note:'',
+        source:series.source||'',cover:'',coverCandidates:[]});
+    return out;
+  }
+  function langRank(l){l=String(l||'').toLowerCase();
+    if(l==='es')return 0;if(l.indexOf('es')===0)return 1;if(l==='ca')return 2;
+    if(l==='en')return 3;if(l==='ja')return 4;if(l==='ko')return 5;if(l==='zh')return 6;return 7;}
+  var LANG_NAMES={es:'Español','es-la':'Español (Latinoamérica)',ca:'Català',en:'English',
+    ja:'Japonés',ko:'Coreano',zh:'Chino',pt:'Português','pt-br':'Português (Brasil)',
+    fr:'Français',de:'Deutsch',it:'Italiano',tr:'Türkçe'};
+  // Agrupa por idioma para el selector: español primero, la edición buscada
+  // primera de su grupo, y dentro normal antes que recopilatoria. No oculta
+  // ninguna: buscar «Naruto» y «Naruto 3 en 1» devuelve ambas clases.
+  function groupEditions(editions,wanted){
+    var matchW=function(e){return wanted&&(e.editionKey===wanted.key||
+      (['deluxe','3in1'].indexOf(e.editionKey)>=0&&['deluxe','3in1'].indexOf(wanted.key)>=0));};
+    var sorted=(editions||[]).slice().sort(function(a,b){
+      return langRank(a.language)-langRank(b.language)||
+        (matchW(a)?0:1)-(matchW(b)?0:1)||
+        (a.editionKey==='standard'?0:1)-(b.editionKey==='standard'?0:1)||
+        String(a.publisher||'').localeCompare(String(b.publisher||''))||
+        (b.totalVolumes||0)-(a.totalVolumes||0);});
+    var groups=[],byLang={};
+    sorted.forEach(function(e){
+      var lang=String(e.language||'').toLowerCase();
+      if(!byLang[lang]){byLang[lang]={language:lang,
+        label:LANG_NAMES[lang]||(lang?lang.toUpperCase():'Sin idioma en la fuente'),editions:[]};
+        groups.push(byLang[lang]);}
+      byLang[lang].editions.push(e);});
+    return groups;
+  }
   function chunkText(text,max){
     max=max||450; var parts=[],rest=String(text||'').trim();
     while(rest.length>max){var cut=rest.lastIndexOf('. ',max);
@@ -261,6 +401,7 @@
     normalizeTitle: normalizeTitle, detectEdition: detectEdition, stripEditionWords: stripEditionWords,
     parsePublisherEditions: parsePublisherEditions, parseBookVolume: parseBookVolume,
     editionKeyOf: editionKeyOf, reconcileTotal: reconcileTotal, langMatches: langMatches, publisherMatches: publisherMatches,
+    editionsFromBooks: editionsFromBooks, mergeEditions: mergeEditions, groupEditions: groupEditions, langRank: langRank,
     chunkText: chunkText, hashText: hashText, EDITION_PATTERNS: EDITION_PATTERNS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.TomoCore = api;

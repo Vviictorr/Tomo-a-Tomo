@@ -99,3 +99,5 @@ details.original{margin-top:8px;color:#b7add6}details.original summary{cursor:po
 .pricebox{display:grid;gap:10px;margin-top:6px;padding:12px;border:1px solid #3a2f5e;border-radius:14px;background:#221a38}
 .pricebox label{display:grid;gap:6px;font-weight:700}
 .pricebox .row{display:flex;gap:8px;flex-wrap:wrap}
+
+.ed-group{margin:16px 0 4px;font-size:15px;color:#ffb703}.ed-group small{color:#c9bfe8;font-weight:400}
