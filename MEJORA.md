@@ -56,3 +56,34 @@ portadas por tomo, estadísticas por año, compartir estantería.
 - Idioma: fuera «Español (recomendado)»; el selector es «Idioma de las sinopsis» sin recomendar ninguno. La primera edición ya no se etiqueta «recomendada», solo «la edición que buscabas» cuando aplica.
 - Marca v2.2, caché tomo-a-tomo-v2-2. Datos compatibles (campo opcional nuevo `coverCandidates`).
 - Verificado: sintaxis node, lógica core, URLs finales One Piece 200 en MangaBaka x250/raw, Kitsu, Open Library y MAL. AniList/MangaDex/Jikan no respondieron desde este entorno (403/challenge/timeout); sus portadas quedan como respaldo en la cadena, no como única opción.
+
+## v2.3 · 13 dic 2026 (local, sin subir)
+- Portada por EDICIÓN, no genérica: `editionCover`/`editionCoverCandidates` guardados;
+  tarjeta, ficha y selector muestran la portada de la edición elegida (Planeta 3 en 1
+  tomo 1 localizada en Open Library, cover_i 14278499 e ISBN 9788411406710, 200
+  image/jpeg verificados; también nº 08/09/11). Si aún no hay exacta, placeholder
+  original con nombre de edición, nunca la japonesa como si fuera suya.
+- Rejilla de tomos con imágenes de verdad: cadena por tomo
+  `volumeCoverCandidates[n]` = exacta de la edición → portada del tomo original
+  que reúne (MangaDex, etiquetada en ficha como `contained`) → más cercana de la
+  misma edición → genérica. Causas de la rejilla vacía: el parser no reconocía
+  «nº 11» como tomo y los libros de otra editorial se mezclaban.
+- Totales sin mezclar ediciones: libros filtrados por formato+editorial+idioma;
+  el 34 era el omnibus de VIZ colado en la Planeta 3 en 1 (15 según MangaBaka es).
+  `reconcileTotal` corrige lo ya guardado (34→15) sin perder tomos marcados.
+- Nada de 0/0: si faltan editoriales/total se consulta MangaBaka al elegir y al
+  reparar (One-Punch Man: final_volume 38 rellena la edición normal de Ivrea).
+- Reparación automática al abrir: series guardadas sin portada de edición, sin
+  portadas de tomo o con total 0 se refrescan solas y se guardan.
+- Buscador rápido: resultados progresivos según responde cada fuente (orden
+  estable MangaBaka→Kitsu→AniList→MangaDex→Jikan), timeouts cortos por fuente
+  (Jikan 3 s, AniList 3,5 s, MangaDex 4 s, MangaBaka/Kitsu 4,5 s), cancelación de
+  la búsqueda anterior al escribir, debounce 350 ms y caché de consultas 5 min.
+  Tiempos medidos aquí buscando One Piece: MangaBaka 0,77 s, Kitsu 1,02 s,
+  Open Library 1,28 s, MangaDex 1,16 s (challenge anti-bot), AniList 403 en
+  0,24 s, Jikan timeout >10 s (era el cuello de botella: antes se esperaba a la
+  fuente más lenta con timeout de 9 s).
+- Marca v2.3, caché tomo-a-tomo-v2-3. Datos compatibles, campos opcionales nuevos.
+- Verificado: node --check, tests de lógica (Planeta 15 no 34, parser nº,
+  filtros editorial/idioma, sanitize), servidor local 200 y URLs finales 200.
+  No probado en el navegador de Víctor.

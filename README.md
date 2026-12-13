@@ -54,7 +54,7 @@ reglas de solo-dueño como en el resto de apps de Víctor.
 2. Activar GitHub Pages desde `main` (raíz). La raíz ya sirve `index.html`.
 3. Opcional: Firebase para cuentas y sincronizar entre móvil y ordenador.
 
-Marca visible: **Tomo a Tomo v2.1 · 13 dic 2026** (en Ajustes). Caché SW: `tomo-a-tomo-v2-1`.
+Marca visible: **Tomo a Tomo v2.3 · 13 dic 2026** (en Ajustes). Caché SW: `tomo-a-tomo-v2-3`.
 
 
 ## Ronda 2: ediciones, portadas por tomo e idioma

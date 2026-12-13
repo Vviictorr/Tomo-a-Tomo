@@ -127,8 +127,13 @@
         }
         return out; })(),
       editionName: raw.editionName || '', publisher: raw.publisher || '', editionLanguage: raw.editionLanguage || '',
+      editionKey: raw.editionKey || '',
+      editionCover: raw.editionCover || '',
+      editionCoverCandidates: Array.isArray(raw.editionCoverCandidates) ? raw.editionCoverCandidates.filter(function(u){return typeof u==='string'&&u;}).slice(0,8) : [],
       volumesPerBook: Math.max(1, Math.min(10, Number(raw.volumesPerBook) || 1)),
       volumeCovers: (raw.volumeCovers && typeof raw.volumeCovers === 'object') ? raw.volumeCovers : {},
+      volumeCoverCandidates: (raw.volumeCoverCandidates && typeof raw.volumeCoverCandidates === 'object') ? raw.volumeCoverCandidates : {},
+      volumeCoverKind: (raw.volumeCoverKind && typeof raw.volumeCoverKind === 'object') ? raw.volumeCoverKind : {},
       volumeMeta: (raw.volumeMeta && typeof raw.volumeMeta === 'object') ? raw.volumeMeta : {},
       sourceIds: (raw.sourceIds && typeof raw.sourceIds === 'object') ? raw.sourceIds : {},
       readLog: Array.isArray(raw.readLog) ? raw.readLog.slice(-500) : [], lastRefreshAt: raw.lastRefreshAt || null,
@@ -190,11 +195,40 @@
     var t=String(title||'')+' '+String(subtitle||'');
     var ed=detectEdition(t);
     var range=t.match(/\b(?:vols?\.?|volumes?|tomos?)\s*(\d+)\s*[-–—]\s*(\d+)\b/i);
-    var num=t.match(/\b(?:vol\.?|volume|tomo|book|#)\s*(\d+)\b/i)
+    var num=t.match(/\b(?:vol\.?|volume|tomo|book|#|n[º°o]\.?|num\.?|número|numero)\s*(\d+)\b/i)
       || t.match(/\b(?:omnibus|deluxe(?: edition)?|3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1(?: edition)?)\s*(?:vol\.?)?\s*(\d+)\b/i)
       || t.match(/\s(\d{1,3})\s*$/);
     return {edition:ed,volumeNumber:num?parseInt(num[1],10):null,
       containsFrom:range?parseInt(range[1],10):null,containsTo:range?parseInt(range[2],10):null};
+  }
+  function editionKeyOf(series){
+    if(series && series.editionKey) return series.editionKey;
+    var ed=detectEdition((series&&series.editionName)||'');
+    return ed?ed.key:'standard';
+  }
+  // Total de la edición según la fuente: corrige totales mezclados de otra
+  // edición (p. ej. 34 de VIZ en la Planeta 3 en 1, que son 15) sin perder
+  // tomos marcados más allá de la cifra de la fuente.
+  function reconcileTotal(current,sourceTotal,volumes){
+    var src=Math.max(0,Math.round(Number(sourceTotal)||0));
+    if(!src) return Math.max(0,Math.round(Number(current)||0));
+    var highestMarked=0;
+    (volumes||[]).forEach(function(v,i){if(v>=1)highestMarked=i+1;});
+    return Math.max(src,highestMarked);
+  }
+  function langMatches(bookLangs,editionLang){
+    if(!editionLang||!bookLangs||!bookLangs.length) return true;
+    var map={es:['es','spa','spanish','espanol'],ca:['ca','cat','catalan','catala'],
+      en:['en','eng','english'],ja:['ja','jpn','japanese'],ko:['ko','kor','korean'],
+      zh:['zh','chi','zho','chinese'],'es-la':['es','spa','spanish']};
+    var want=map[String(editionLang).toLowerCase()]||[String(editionLang).toLowerCase()];
+    return bookLangs.some(function(l){return want.indexOf(String(l).toLowerCase())>=0;});
+  }
+  function publisherMatches(book,edition){
+    if(!edition||!edition.publisher) return true;
+    var pubs=book.publishers&&book.publishers.length?book.publishers:[book.publisher||''];
+    var want=normalizeTitle(edition.publisher);
+    return pubs.some(function(p){var n=normalizeTitle(p);return n&&(n===want||n.indexOf(want)>=0||want.indexOf(n)>=0);});
   }
   function chunkText(text,max){
     max=max||450; var parts=[],rest=String(text||'').trim();
@@ -214,6 +248,7 @@
     summary: summary, volumePriceInfo: volumePriceInfo, seriesSpent: seriesSpent, sanitizeSeries: sanitizeSeries, sanitizeBackup: sanitizeBackup,
     normalizeTitle: normalizeTitle, detectEdition: detectEdition, stripEditionWords: stripEditionWords,
     parsePublisherEditions: parsePublisherEditions, parseBookVolume: parseBookVolume,
+    editionKeyOf: editionKeyOf, reconcileTotal: reconcileTotal, langMatches: langMatches, publisherMatches: publisherMatches,
     chunkText: chunkText, hashText: hashText, EDITION_PATTERNS: EDITION_PATTERNS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.TomoCore = api;
