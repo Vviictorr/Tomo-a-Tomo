@@ -151,7 +151,7 @@
   function normalizeTitle(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .replace(/[^a-z0-9]+/g,' ').trim();}
   var EDITION_PATTERNS=[
-    {key:'3in1',label:'3 en 1',perBook:3,re:/\b(3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1|three[ -]in[ -]one|omnibus)\b/i},
+    {key:'3in1',label:'3 en 1',perBook:3,re:/\b(3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1|three[ -]in[ -]one|omnibus|jump remix)\b/i},
     {key:'deluxe',label:'Deluxe',perBook:3,re:/\b(deluxe|hardcover|tapa dura)\b/i},
     {key:'kanzenban',label:'Kanzenban',perBook:2,re:/\b(kanzenban|perfect edition|edicion perfecta|ultimate edition)\b/i},
     {key:'boxset',label:'Cofre / Box set',perBook:1,re:/\b(box ?set|cofre|estuche)\b/i},
@@ -160,7 +160,7 @@
     for(var i=0;i<EDITION_PATTERNS.length;i++) if(EDITION_PATTERNS[i].re.test(t)) return EDITION_PATTERNS[i];
     return null;}
   function stripEditionWords(q){return String(q||'')
-    .replace(/\b(3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1|three[ -]in[ -]one|omnibus|deluxe|kanzenban|perfect edition|edici[oó]n perfecta|ultimate edition|box ?set|cofre|wideban|aizoban|bunkoban|edici[oó]n|edition)\b/gi,' ')
+    .replace(/\b(3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1|three[ -]in[ -]one|omnibus|jump remix|deluxe|kanzenban|perfect edition|edici[oó]n perfecta|ultimate edition|box ?set|cofre|wideban|aizoban|bunkoban|edici[oó]n|edition)\b/gi,' ')
     .replace(/\s+/g,' ').trim();}
   // MangaBaka publishers: [{name,language,note:"114 Volumes; Ongoing | 15 Volumes (3 en 1); Ongoing"}]
   function parsePublisherEditions(publishers){
@@ -194,12 +194,24 @@
   function parseBookVolume(title,subtitle){
     var t=String(title||'')+' '+String(subtitle||'');
     var ed=detectEdition(t);
-    var range=t.match(/\b(?:vols?\.?|volumes?|tomos?)\s*(\d+)\s*[-–—]\s*(\d+)\b/i);
-    var num=t.match(/\b(?:vol\.?|volume|tomo|book|#|n[º°o]\.?|num\.?|número|numero)\s*(\d+)\b/i)
-      || t.match(/\b(?:omnibus|deluxe(?: edition)?|3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1(?: edition)?)\s*(?:vol\.?)?\s*(\d+)\b/i)
+    // Rangos tipo «Naruto #1-3», «Vols. 7-9»: libro recopilatorio (3 en 1 si
+    // reúne 3). El nº de libro es ceil(desde/reunidos): #7-9 es el libro 3.
+    var range=t.match(/(?:#|vols?\.?|volumes?|tomos?)?\s*(\d+)\s*[-–—]\s*(\d+)\b/i);
+    if(range && parseInt(range[2],10)>parseInt(range[1],10)){
+      var from=parseInt(range[1],10),to=parseInt(range[2],10),per=to-from+1;
+      if(per>=2&&per<=6){
+        if(!ed) ed={key:per===3?'3in1':'omnibus',label:per===3?'3 en 1':'Recopilatorio',perBook:per};
+        return {edition:ed,volumeNumber:Math.ceil(from/per),containsFrom:from,containsTo:to};
+      }
+    }
+    // «Naruto Jump Remix nº 01/24»: nº de libro y total de la edición
+    var slash=t.match(/n[º°o]\.?\s*(\d+)\s*\/\s*(\d+)\b/i);
+    var num=slash || t.match(/\b(?:vol\.?|volume|tomo|book|#|n[º°o]\.?|num\.?|número|numero)\s*(\d+)\b/i)
+      || t.match(/\b(?:omnibus|deluxe(?: edition)?|jump remix|3\s*[- ]?\s*(?:en|in)\s*[- ]?\s*1(?: edition)?)\s*(?:vol\.?)?\s*(\d+)\b/i)
       || t.match(/\s(\d{1,3})\s*$/);
     return {edition:ed,volumeNumber:num?parseInt(num[1],10):null,
-      containsFrom:range?parseInt(range[1],10):null,containsTo:range?parseInt(range[2],10):null};
+      editionTotal:slash?parseInt(slash[2],10):null,
+      containsFrom:null,containsTo:null};
   }
   function editionKeyOf(series){
     if(series && series.editionKey) return series.editionKey;

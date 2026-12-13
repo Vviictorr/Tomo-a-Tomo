@@ -65,17 +65,18 @@ input,select,textarea{width:100%}button{cursor:pointer}
 .trend .tcard{flex:0 0 108px;background:#221a38;border:1px solid #3a2f5e;border-radius:14px;padding:0;overflow:hidden;text-align:left}
 .trend img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;background:#33265a}
 .trend .tcard span{display:block;padding:7px 8px;font-size:12px;line-height:1.25}
-.volumes{grid-template-columns:repeat(auto-fill,minmax(86px,1fr))}
-.vol{padding:0;overflow:hidden;background:#2b2147;border:2px solid transparent;aspect-ratio:2/3.15}
+.volumes{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:14px}
+@media(min-width:640px){.volumes{grid-template-columns:repeat(auto-fill,minmax(152px,1fr))}}
+.vol{padding:0;overflow:hidden;background:#2b2147;border:3px solid transparent;aspect-ratio:2/3;width:100%;display:block;border-radius:14px;box-shadow:0 8px 20px rgba(0,0,0,.35)}
 .vol img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
 .vol .shade{z-index:1;position:absolute;inset:auto 0 0 0;padding:18px 6px 6px;background:linear-gradient(transparent,rgba(10,6,20,.92));color:#fff;text-align:left}
-.vol .num{font-size:19px;font-weight:800;line-height:1}
-.vol .state{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:700}
+.vol .num{font-size:26px;font-weight:800;line-height:1}
+.vol .state{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:700}
 .vol .state svg{width:14px;height:14px}
 .vol.st0 img{filter:grayscale(.85) brightness(.62)}
 .vol.st1{border-color:#ffb703}.vol.st2{border-color:#06d6a0}
-.vol .info{position:absolute;top:5px;right:5px;width:28px;height:28px;padding:5px;border-radius:50%;background:rgba(10,6,20,.72);color:#fff;border:none;z-index:2}
-.vol .info svg{width:18px;height:18px}
+.volwrap .info{position:absolute;top:7px;right:7px;width:32px;height:32px;padding:5px;border-radius:50%;background:rgba(10,6,20,.72);color:#fff;border:none;z-index:2}
+.volwrap .info svg{width:18px;height:18px}
 .volwrap{position:relative}
 .modal{position:fixed;inset:0;background:rgba(8,5,16,.78);z-index:30;display:flex;align-items:flex-end;justify-content:center;padding:0}
 @media(min-width:640px){.modal{align-items:center;padding:20px}}

@@ -87,3 +87,26 @@ portadas por tomo, estadísticas por año, compartir estantería.
 - Verificado: node --check, tests de lógica (Planeta 15 no 34, parser nº,
   filtros editorial/idioma, sanitize), servidor local 200 y URLs finales 200.
   No probado en el navegador de Víctor.
+
+## v2.4 · 13 dic 2026 (local, sin subir)
+- Rejilla de tomos grande: portada directamente ocupando la tarjeta 2:3
+  (mín. 132 px móvil, 152 px ordenador, antes 86), número/estado encima,
+  tocar cambia estado, ⓘ pequeña para la ficha. Arreglado selector CSS de
+  la ⓘ (era `.vol .info` pero el botón es hermano de `.vol`).
+- Ediciones que faltaban (Naruto Planeta y Planeta 3 en 1): causas reales.
+  MangaBaka trae Planeta Cómic es sin nota (edición normal, total 72 de la
+  serie) pero NO su 3 en 1. Esa edición se llama «Naruto Jump Remix»
+  (24 tomos, verificado en web editorial/reseñas; ISBN nº1 9788411611442) y
+  en Open Library consta como «Naruto #1-3», «#4-6»… con Planeta Cómic entre
+  varias editoriales. Fallos: el parser no reconocía rangos #1-3 como
+  recopilatorio ni «Jump Remix» como 3 en 1, y `editionsFromBooks` solo
+  creaba edición con la PRIMERA editorial del libro (Carlsen), nunca Planeta.
+- Arreglo general, sin hardcodear Naruto: rangos #1-3/#7-9 = libro 3 en 1
+  (nº de libro ceil(desde/3)), «Jump Remix» = 3 en 1, «nº 01/24» da nº y
+  total, edición por cada editorial del libro, consultas «Jump Remix» e
+  «edición integral», y en series terminadas total recopilatorio
+  ceil(tomos/reunidos) (Naruto 72/3=24; en curso no se infiere, One Piece
+  Planeta sigue 15). Portadas Jump Remix verificadas 200 image/jpeg en
+  Open Library (7800206, 7489564, 7659496; por ISBN 9788410471030 también).
+- Marca v2.4, caché tomo-a-tomo-v2-4. Datos compatibles.
+- Verificado: node --check, tests parser/ediciones, servidor local 200.

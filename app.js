@@ -346,7 +346,7 @@ function sortEditions(list){
 }
 async function bookEditions(title){
  const queries=[title,title+' omnibus',title+' deluxe',title+' 3 en 1',
-  title+' nº 01',title+' nº 1',title+' 3 en 1 Planeta'];
+  title+' nº 01',title+' nº 1',title+' 3 en 1 Planeta',title+' Jump Remix',title+' edición integral'];
  const settled=await Promise.allSettled(queries.flatMap(q=>[searchOpenLibraryBooks(q),searchGoogleBooks(q)]));
  const seen=new Set();
  const books=settled.filter(x=>x.status==='fulfilled').flatMap(x=>x.value)
@@ -372,11 +372,19 @@ function editionCoverFromBooks(books,edition){
 function editionsFromBooks(books){
  const map=new Map();
  for(const b of books){const p=C.parseBookVolume(b.title,b.subtitle);if(!p.edition||!p.volumeNumber)continue;
-  const key=C.normalizeTitle(b.publisher||'')+'|'+p.edition.key+'|'+(b.languages[0]||'');
-  if(!map.has(key))map.set(key,{name:(b.publisher?b.publisher+' · ':'')+p.edition.label,publisher:b.publisher||'',
-   language:b.languages[0]==='spa'?'es':(b.languages[0]||''),format:p.edition.label,editionKey:p.edition.key,volumesPerBook:p.edition.perBook,
-   totalVolumes:0,note:'Detectada en catálogos de libros',source:b.source,cover:'',coverCandidates:[]});
-  const e=map.get(key);e.totalVolumes=Math.max(e.totalVolumes,p.volumeNumber);}
+  // Un mismo libro en Open Library trae TODAS sus editoriales/idiomas
+  // (Naruto #1-3: Carlsen, Shueisha, Planeta Cómic, Viz…): hay que crear
+  // edición por cada editorial, no solo la primera, o Planeta nunca sale.
+  const pubs=(b.publishers&&b.publishers.length?b.publishers:[b.publisher||'']).filter(Boolean);
+  const lang=(b.languages||[]).includes('spa')?'es':((b.languages||[])[0]==='spa'?'es':((b.languages||[])[0]||''));
+  for(const pub of (pubs.length?pubs:[''])){
+   const key=C.normalizeTitle(pub)+'|'+p.edition.key+'|'+lang;
+   if(!map.has(key))map.set(key,{name:(pub?pub+' · ':'')+p.edition.label,publisher:pub,
+    language:lang,format:p.edition.label,editionKey:p.edition.key,volumesPerBook:p.edition.perBook,
+    totalVolumes:0,note:'Detectada en catálogos de libros',source:b.source,cover:'',coverCandidates:[]});
+   const e=map.get(key);
+   e.totalVolumes=Math.max(e.totalVolumes,p.editionTotal||p.volumeNumber);
+  }}
  // portada de la edición: la del tomo más bajo localizado de esa editorial
  for(const e of map.values()){const c=editionCoverFromBooks(books,e);
   e.coverCandidates=c;e.cover=c[0]||'';}
@@ -415,6 +423,12 @@ async function chooseEdition(m,wishlist){
  // total estándar de la serie si la edición normal no trae cifra (nunca 0/0
  // si la serie tiene tomos conocidos en alguna fuente)
  editions.forEach(e=>{if(e.editionKey==='standard'&&!e.totalVolumes)e.totalVolumes=m.totalVolumes||0;});
+ // Serie terminada: el recopilatorio completo son ceil(tomos/reunidos)
+ // (Naruto 72 en 3 en 1 = 24). En series en curso NO se infiere: Planeta
+ // One Piece 3 en 1 lleva 15, no 39.
+ if(/finish|complet/i.test(String(m.status||''))&&m.totalVolumes)
+  editions.forEach(e=>{if(e.volumesPerBook>1)
+   e.totalVolumes=Math.max(e.totalVolumes||0,Math.ceil(m.totalVolumes/e.volumesPerBook));});
  sortEditions(editions);
  const langName=l=>({es:'Español','es-la':'Español (Latinoamérica)',ca:'Català',en:'English',ja:'Japonés',ko:'Coreano',zh:'Chino'}[String(l||'').toLowerCase()]||l||'');
  openModal(`<h2>${icon('layers')} Elige edición</h2><p><b>${esc(m.title)}</b>
