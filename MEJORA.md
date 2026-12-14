@@ -656,3 +656,33 @@ solo cuando está mi cuenta iniciada».
   guardado sin portadas vuelve a 19/20 con marcados y precios.
 - Marca «Tomo a Tomo v2.20 · 13 dic 2026», caché `tomo-a-tomo-v2-20`.
   Sin cambios en fragmentos de datos. En local, sin subir.
+
+## v2.21 · 14 dic 2026 — Estantería con pestañas como BingeTracker (en local, sin subir)
+
+- Víctor aclaró con captura de BingeTracker que quería pestañas arriba
+  tipo subpáginas, no secciones apiladas. La estantería lleva ahora la
+  fila deslizable **Todos / Comenzadas / Sin comenzar / Terminadas /
+  Deseos**, con la activa resaltada y contador por pestaña; al tocar una
+  se ve solo esa lista, con su contador de series encima de la rejilla.
+  Deseos salió del desplegable de filtro a pestaña propia, sin perder la
+  función; el resto de filtros (origen, me faltan tomos, tengo sin leer,
+  completas) y el orden siguen en la barra de debajo.
+- Clasificación derivada de los marcados existentes (`readingSection`
+  en core.js), sin campos nuevos ni cambios de datos: Terminadas = todos
+  los tomos de la edición leídos (total conocido > 0); Comenzadas = al
+  menos un tomo leído y no terminada; Sin comenzar = ningún tomo leído,
+  tenga tomos obtenidos sin leer o ninguno. Con total aún por confirmar
+  y tomos leídos va a Comenzadas, nunca a Terminadas.
+- Arreglo de raíz para eso: `ensureVolumes` ya no escribe
+  `totalVolumes` al extender hasta el tomo marcado más alto; un total
+  desconocido sigue desconocido (los marcados se conservan igual).
+- Insignia de estado en la esquina de la portada de cada tarjeta, como
+  en BingeTracker: COMENZADA / SIN COMENZAR / TERMINADA / DESEO.
+- Buscador, filtro y orden funcionan dentro de la pestaña elegida; los
+  contadores de las pestañas cuentan lo que coincide con la búsqueda y
+  el filtro. La pestaña elegida se conserva al recargar y al volver de
+  una ficha (va en la navegación guardada, `shelfTab`), y la fila
+  conserva su desplazamiento entre repintados. Marcar el último tomo
+  como leído mueve la serie a Terminadas al momento.
+- Marca «Tomo a Tomo v2.21 · 14 dic 2026», caché `tomo-a-tomo-v2-21`.
+  Sin cambios en fragmentos de datos.

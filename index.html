@@ -41,10 +41,11 @@
 <section id="view-library" class="view">
 <div id="accountBox"></div>
 <div id="continueBox"></div>
+<div id="shelfTabs" class="shelf-tabs" role="tablist" aria-label="Apartados de tu estantería"></div>
 <div class="toolbar"><input id="libSearch" type="search" placeholder="Buscar en tu estantería…">
-<select id="libFilter"><option value="all">Todo</option><option value="JP">Manga (JP)</option><option value="KR">Manhwa (KR)</option><option value="CN">Manhua (CN)</option><option value="wishlist">Deseos</option><option value="incomplete">Me faltan tomos</option><option value="unread">Tengo sin leer</option><option value="complete">Completas</option></select>
+<select id="libFilter"><option value="all">Todo</option><option value="JP">Manga (JP)</option><option value="KR">Manhwa (KR)</option><option value="CN">Manhua (CN)</option><option value="incomplete">Me faltan tomos</option><option value="unread">Tengo sin leer</option><option value="complete">Completas</option></select>
 <select id="libSort"><option value="recent">Recientes</option><option value="title">Nombre</option><option value="progress">Progreso</option><option value="owned">Más tomos</option></select></div>
-<div id="libraryGrid" class="grid"></div>
+<div id="libraryGrid"></div>
 <div id="libraryEmpty" class="empty hidden"><svg class="empty-icon"><use href="#i-library"/></svg><h2>Tu estantería está vacía</h2><p>Busca tu primera serie, elige su edición y empieza a marcar tomos.</p><button class="primary" data-goto="search">Buscar una serie</button></div>
 </section>
 <section id="view-search" class="view hidden">
@@ -79,7 +80,7 @@
 <label>Clave de Google Books (opcional)<input id="googleKey" type="password" placeholder="Sin clave: se usan las demás fuentes"></label></div>
 <div class="panel"><h3>Cómo funciona</h3><p>Toca un tomo para cambiar su estado: <span class="badge st0">sin marcar</span> → <span class="badge st1">obtenido</span> → <span class="badge st2">obtenido y leído</span>. El botón de información de cada tomo abre su ficha con portada, ISBN y estado.</p></div>
 <p class="muted">Datos de editoriales y tomos: MangaBaka y sus proveedores, licencia CC BY-NC-SA 4.0. La copia guardada en esta web cubre todas las series del volcado del 13 dic 2026, porque mangabaka.org no responde desde algunas redes.</p>
-<p class="version">Tomo a Tomo v2.20 · 13 dic 2026</p></section>
+<p class="version">Tomo a Tomo v2.21 · 14 dic 2026</p></section>
 </main>
 <div id="detail" class="detail hidden" role="dialog" aria-modal="true"><button id="detailClose" class="close" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button><div id="detailBody"></div></div>
 <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-card"><button id="modalClose" class="close" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button><div id="modalBody"></div></div></div>

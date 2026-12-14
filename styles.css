@@ -59,7 +59,8 @@ input,select,textarea{width:100%}button{cursor:pointer}
 .ic{width:18px;height:18px;vertical-align:-3px}.navic{width:24px;height:24px}
 .empty-icon{width:64px;height:64px;color:#8f83b8}
 .card .edition{color:#ffb703;font-size:12px;font-weight:700}
-.continue{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 14px}
+.continue{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 14px;scrollbar-width:none}
+.continue::-webkit-scrollbar{display:none}
 .continue .cont{flex:0 0 210px;display:flex;gap:10px;align-items:center;background:linear-gradient(135deg,#2a1b4a,#221a38);border:1px solid #453a6b;border-radius:16px;padding:10px;text-align:left}
 .continue img{width:44px;height:66px;object-fit:cover;border-radius:8px;background:#33265a}
 .trend{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 14px}
@@ -131,3 +132,17 @@ details.original{margin-top:8px;color:#b7add6}details.original summary{cursor:po
 .auth-ok{background:#123c2e;border:1px solid #06d6a0;border-radius:12px;padding:11px 13px;color:#c9f5e6;margin:0}
 .auth-switch{margin:16px 0 0;color:#c9bfe8}
 button:disabled{opacity:.55;cursor:wait}
+
+/* Estantería con pestañas arriba como BingeTracker (v2.21) */
+.shelf-tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.shelf-tabs::-webkit-scrollbar{display:none}
+.shelf-tab{flex:0 0 auto;border-radius:99px;padding:10px 16px;background:transparent;border:1px solid transparent;color:#c9bfe8;font-size:16px;white-space:nowrap}
+.shelf-tab.active{background:#ffb703;color:#241b00;font-weight:700}
+.shelf-tab-count{margin-left:7px;padding:1px 8px;border-radius:99px;background:#3a2f5e;color:#c9bfe8;font-size:12px;font-weight:700;vertical-align:1px}
+.shelf-tab.active .shelf-tab-count{background:rgba(36,27,0,.18);color:#241b00}
+.shelf-count{color:#b7add6;margin:0 0 10px}
+.card-cover{display:block;position:relative}
+.status-badge{position:absolute;top:8px;right:8px;background:rgba(10,6,20,.8);color:#fff;font-size:10px;font-weight:800;letter-spacing:.05em;padding:4px 8px;border-radius:99px;pointer-events:none}
+.status-badge.st-started{color:#ffd166}
+.status-badge.st-finished{color:#06d6a0}
+.status-badge.st-wishlist{color:#ff8fab}

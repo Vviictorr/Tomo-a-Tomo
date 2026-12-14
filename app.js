@@ -9,6 +9,7 @@ if(localOwner){pendingSeries=state.series;state={series:[]};}
 else state={series:state.series};
 let settings=loadSettings();
 let searchOrigin='', currentId=null, deferredInstall=null, lastResults=[], wantedEdition=null;
+let shelfTab='all'; // pestaña de la estantería (v2.21), se guarda con la navegación
 const icon=n=>`<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -210,7 +211,7 @@ document.querySelectorAll('.bottom button').forEach(b=>b.onclick=()=>show(b.data
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g)show(g.dataset.goto);});
 const LS_NAV='tomoatomo_nav_v1';
 function saveNav(){try{localStorage.setItem(LS_NAV,JSON.stringify(
- {view:document.querySelector('.bottom button.active')?.dataset.view||'library',openId:currentId}));}catch(e){}}
+ {view:document.querySelector('.bottom button.active')?.dataset.view||'library',openId:currentId,shelfTab}));}catch(e){}}
 function show(view){document.querySelectorAll('.view').forEach(v=>v.classList.add('hidden'));
  $('#view-'+view).classList.remove('hidden');
  document.querySelectorAll('.bottom button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
@@ -220,26 +221,71 @@ function show(view){document.querySelectorAll('.view').forEach(v=>v.classList.ad
 
 /* ---------- Biblioteca ---------- */
 ['libSearch','libFilter','libSort'].forEach(id=>$('#'+id).addEventListener('input',renderLibrary));
+// Pestañas de la estantería como en BingeTracker (v2.21): arriba, tipo
+// subpáginas. Todos / Comenzadas / Sin comenzar / Terminadas / Deseos.
+// La clasificación se deriva de los marcados (readingSection en core.js),
+// sin campos nuevos: Terminadas = todos los tomos leídos con total
+// conocido; Comenzadas = al menos un leído sin terminar; Sin comenzar =
+// ningún leído. La pestaña elegida se conserva al recargar y al volver
+// de una ficha (va en la navegación guardada).
+const SHELF_TABS=[
+ {key:'all',title:'Todos',empty:'Tu estantería está vacía.'},
+ {key:'started',title:'Comenzadas',badge:'COMENZADA',empty:'Ninguna serie comenzada todavía: marca un tomo como leído y aparecerá aquí.'},
+ {key:'not-started',title:'Sin comenzar',badge:'SIN COMENZAR',empty:'Nada por comenzar: todo lo de tu estantería ya está en marcha o terminado.'},
+ {key:'finished',title:'Terminadas',badge:'TERMINADA',empty:'Aún no has terminado ninguna serie.'},
+ {key:'wishlist',title:'Deseos',badge:'DESEO',empty:'No tienes series en deseos.'}];
+const shelfBadge=key=>(SHELF_TABS.find(t=>t.key===key)||{}).badge||'';
+function libraryCard(s,section){const st=C.seriesStats(s);const badge=shelfBadge(section);return `
+  <button class="card" data-open="${esc(s.id)}"><span class="card-cover">${imgTag(displayCovers(s),"")}
+  ${badge?`<span class="status-badge st-${section}">${badge}</span>`:''}</span>
+  <div class="body">${originBadge(s.origin)}
+  <h3>${esc(s.title)}</h3>${s.editionName?`<div class="edition">${esc(s.editionName)}</div>`:''}
+  <div class="bar"><i style="width:${st.pctOwned}%"></i></div>
+  <small>${s.totalVolumes?st.owned+'/'+st.total+' tomos · '+st.read+' leídos'+(st.complete?' · completa':''):'Tomos por confirmar en las fuentes · '+st.read+' leídos'}</small></div></button>`;}
+let scrollShelfTab=false;
 function renderLibrary(){
  const q=$('#libSearch').value.toLowerCase(),f=$('#libFilter').value,sort=$('#libSort').value;
+ // Apartado de cada serie antes de seriesStats/nextUnread: ensureVolumes
+ // puede inflar un total desconocido hasta el tomo marcado más alto y una
+ // serie con total por confirmar parecería terminada (v2.21).
+ const sectionOf=new Map(state.series.map(s=>[s.id,s.wishlist?'wishlist':C.readingSection(s)]));
  const cont=state.series.filter(s=>!s.wishlist&&C.nextUnread(s)).slice(0,8);
  $('#continueBox').innerHTML=cont.length?`<h3>${icon('book')} Continuar leyendo</h3><div class="continue">`+
   cont.map(s=>`<button class="cont" data-open="${esc(s.id)}">${imgTag(volumeCandidates(s,C.nextUnread(s)),"")}
   <span><b>${esc(s.title)}</b><br><small>Siguiente: tomo ${C.nextUnread(s)}${s.editionName?' · '+esc(s.editionName):''}</small></span></button>`).join('')+'</div>':'';
+ // Buscador, filtro y orden se aplican dentro de la pestaña elegida; los
+ // contadores de las pestañas cuentan lo que coincide con la búsqueda y
+ // el filtro, para ver de un vistazo dónde está cada resultado.
  let list=state.series.filter(s=>{if(q&&!s.title.toLowerCase().includes(q))return false;const st=C.seriesStats(s);
-  if(f==='wishlist')return s.wishlist;
   if(['JP','KR','CN'].includes(f))return s.origin===f||(f==='CN'&&s.origin==='TW');
   if(f==='incomplete')return!s.wishlist&&st.pending>0;
   if(f==='unread')return!s.wishlist&&st.unreadOwned>0;
   if(f==='complete')return!s.wishlist&&st.complete;return true;});
  list.sort((a,b)=>sort==='title'?a.title.localeCompare(b.title):sort==='progress'?C.seriesStats(b).pctOwned-C.seriesStats(a).pctOwned:sort==='owned'?C.seriesStats(b).owned-C.seriesStats(a).owned:b.updatedAt-a.updatedAt);
+ const counts={all:list.length};
+ for(const s of list)counts[sectionOf.get(s.id)]=(counts[sectionOf.get(s.id)]||0)+1;
+ const tabsBox=$('#shelfTabs'),tabsScroll=tabsBox.scrollLeft;
+ tabsBox.innerHTML=SHELF_TABS.map(t=>`<button type="button" role="tab" data-shelf-tab="${t.key}"
+   aria-selected="${shelfTab===t.key}" aria-label="${t.title}, ${counts[t.key]||0} series" class="shelf-tab${shelfTab===t.key?' active':''}">${t.title}<span class="shelf-tab-count">${counts[t.key]||0}</span></button>`).join('');
+ document.querySelectorAll('[data-shelf-tab]').forEach(b=>b.onclick=()=>{
+  shelfTab=b.dataset.shelfTab;scrollShelfTab=true;saveNav();renderLibrary();
+  const act=document.querySelector('[data-shelf-tab].active');
+  if(act)act.focus({preventScroll:true});});
+ // La fila de pestañas conserva su desplazamiento entre repintados; al
+ // cambiar de pestaña (o al restaurarla) la activa queda centrada sin
+ // mover la página.
+ tabsBox.scrollLeft=tabsScroll;
+ if(scrollShelfTab){scrollShelfTab=false;
+  const act=tabsBox.querySelector('[data-shelf-tab].active');
+  if(act)tabsBox.scrollLeft=act.offsetLeft-(tabsBox.clientWidth-act.offsetWidth)/2;}
+ const visible=shelfTab==='all'?list:list.filter(s=>sectionOf.get(s.id)===shelfTab);
  $('#libraryEmpty').classList.toggle('hidden',state.series.length>0);
- $('#libraryGrid').innerHTML=list.map(s=>{const st=C.seriesStats(s);return `
-  <button class="card" data-open="${esc(s.id)}">${imgTag(displayCovers(s),"")}
-  <div class="body">${originBadge(s.origin)}${s.wishlist?`<span class="badge">${icon('heart')} Deseo</span>`:''}
-  <h3>${esc(s.title)}</h3>${s.editionName?`<div class="edition">${esc(s.editionName)}</div>`:''}
-  <div class="bar"><i style="width:${st.pctOwned}%"></i></div>
-  <small>${st.total?st.owned+'/'+st.total+' tomos · '+st.read+' leídos'+(st.complete?' · completa':''):'Tomos por confirmar en las fuentes'}</small></div></button>`;}).join('');
+ const searching=!!q||f!=='all';
+ $('#libraryGrid').innerHTML=!state.series.length?'':(visible.length
+  ?`<p class="shelf-count">${visible.length} serie${visible.length===1?'':'s'}</p>
+    <div class="grid">${visible.map(s=>libraryCard(s,sectionOf.get(s.id))).join('')}</div>`
+  :`<p class="muted">${searching?'Ninguna serie coincide con la búsqueda o el filtro en este apartado.'
+    :(SHELF_TABS.find(t=>t.key===shelfTab)||{}).empty||''}</p>`);
  document.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>openDetail(el.dataset.open));
 }
 
@@ -1384,7 +1430,7 @@ function renderDetail(){
  <label style="display:block;margin-top:14px">Tu nota<textarea id="noteInput" rows="3" placeholder="Dónde lo compras, estado de los tomos…">${esc(s.note)}</textarea></label>
  </div>`;
  synopsisHtml(s.synopsis,'synopsisText').then(html=>{const box=$('#synopsisBox');if(box){box.innerHTML=html;fillSynopsis(s.synopsis,'synopsisText');}});
- const touch=()=>{s.updatedAt=Date.now();save();renderDetail();};
+ const touch=()=>{s.updatedAt=Date.now();save();renderDetail();renderLibrary();};
  const setVol=(i,val)=>{const prev=s.volumes[i];s.volumes[i]=val;
    if(val===2&&prev!==2){s.lastReadAt=Date.now();
    s.readLog=[...(s.readLog||[]).filter(r=>r.vol!==i+1),{at:Date.now(),vol:i+1}].slice(-500);}touch();};
@@ -1505,6 +1551,8 @@ syncSettings();renderLibrary();askLanguage();repairSavedSeries();
 // Recargar te deja donde estabas: misma pestaña y misma serie abierta.
 try{const nav=JSON.parse(localStorage.getItem(LS_NAV)||'{}');
  navOpenId=nav.openId||null;
+ if(SHELF_TABS.some(t=>t.key===nav.shelfTab)&&nav.shelfTab!==shelfTab){
+  shelfTab=nav.shelfTab;scrollShelfTab=true;renderLibrary();}
  if(nav.view&&nav.view!=='library'&&document.querySelector('#view-'+nav.view))show(nav.view);
  if(navOpenId&&state.series.some(x=>x.id===navOpenId))openDetail(navOpenId);
  else if(navOpenId&&!pendingSeries)navOpenId=null; // serie que ya no está: no resucita

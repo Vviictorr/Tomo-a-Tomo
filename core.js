@@ -11,7 +11,10 @@
     // tomo marcado más alto (datos antiguos/incompletos), manda lo marcado.
     var highestMarked = 0;
     series.volumes.forEach(function (v, i) { if (v >= 1) highestMarked = i + 1; });
-    if (highestMarked > total) { total = highestMarked; series.totalVolumes = total; }
+    // Sin escribir totalVolumes: un total desconocido (0) debe seguir
+    // desconocido, no convertirse en «conocido» hasta el tomo marcado más
+    // alto (v2.21: esa serie parecería terminada en la estantería).
+    if (highestMarked > total) total = highestMarked;
     while (series.volumes.length < total) series.volumes.push(0);
     if (series.volumes.length > total) series.volumes.length = total;
     series.volumes = series.volumes.map(function (v) { return [0,1,2].indexOf(v) >= 0 ? v : 0; });
@@ -33,6 +36,25 @@
     return { total: total, owned: owned, read: read, pending: total - owned, unreadOwned: owned - read,
       pctOwned: total ? Math.round(owned / total * 100) : 0, pctRead: total ? Math.round(read / total * 100) : 0,
       complete: total > 0 && owned === total, finishedReading: total > 0 && read === total };
+  }
+  // Sección de la estantería (v2.21), derivada de los marcados, sin campos
+  // nuevos: 'finished' si todos los tomos de la edición están leídos,
+  // 'started' si hay al menos uno leído y no está terminada, 'not-started'
+  // si no hay ninguno leído (aunque tenga tomos obtenidos sin leer). Si el
+  // total aún no se conoce (totalVolumes 0), nunca es 'finished': con tomos
+  // leídos va a 'started'. Se calcula sin ensureVolumes para que un total
+  // desconocido no se infle hasta el tomo marcado más alto.
+  function readingSection(series) {
+    var vols = Array.isArray(series.volumes) ? series.volumes : [];
+    var extras = Array.isArray(series.extras) ? series.extras : [];
+    var read = 0;
+    vols.forEach(function (v) { if (v === 2) read++; });
+    extras.forEach(function (e) { if (e && e.state === 2) read++; });
+    if (!read) return 'not-started';
+    var known = Math.round(Number(series.totalVolumes) || 0);
+    if (known <= 0) return 'started';
+    var total = Math.max(known, vols.length) + extras.length;
+    return read >= total ? 'finished' : 'started';
   }
   var PRICE_KINDS = ['', 'oferta', 'segunda-mano'];
   function cleanPrice(v) { var n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; }
@@ -742,7 +764,7 @@
   }
 
   var api = { ORIGINS: ORIGINS, originLabel: originLabel, cycleState: cycleState, ensureVolumes: ensureVolumes,
-    applyRange: applyRange, seriesStats: seriesStats, nextMissing: nextMissing, nextUnread: nextUnread,
+    applyRange: applyRange, seriesStats: seriesStats, readingSection: readingSection, nextMissing: nextMissing, nextUnread: nextUnread,
     summary: summary, volumePriceInfo: volumePriceInfo, seriesSpent: seriesSpent, sanitizeSeries: sanitizeSeries, sanitizeBackup: sanitizeBackup,
     normalizeTitle: normalizeTitle, detectEdition: detectEdition, stripEditionWords: stripEditionWords,
     parsePublisherEditions: parsePublisherEditions, parseBookVolume: parseBookVolume,
