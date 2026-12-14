@@ -37,24 +37,36 @@
       pctOwned: total ? Math.round(owned / total * 100) : 0, pctRead: total ? Math.round(read / total * 100) : 0,
       complete: total > 0 && owned === total, finishedReading: total > 0 && read === total };
   }
-  // Sección de la estantería (v2.21), derivada de los marcados, sin campos
-  // nuevos: 'finished' si todos los tomos de la edición están leídos,
-  // 'started' si hay al menos uno leído y no está terminada, 'not-started'
-  // si no hay ninguno leído (aunque tenga tomos obtenidos sin leer). Si el
-  // total aún no se conoce (totalVolumes 0), nunca es 'finished': con tomos
-  // leídos va a 'started'. Se calcula sin ensureVolumes para que un total
-  // desconocido no se infle hasta el tomo marcado más alto.
-  function readingSection(series) {
+  // Categorías de la estantería (v2.22), derivadas de los marcados, sin
+  // campos nuevos. Son filtros y pueden solaparse: una colección completa
+  // y leída está en 'started', 'finished' y 'read' a la vez.
+  // 'started' (Comenzadas): algún tomo obtenido (los leídos cuentan).
+  // 'finished' (Terminadas): todos los tomos obtenidos, total conocido,
+  //   sin importar si están leídos.
+  // 'not-started' (Sin empezar): ningún tomo obtenido.
+  // 'reading' (Leyendo): alguno leído y aún sin terminar de leer; con el
+  //   total por confirmar y tomos leídos va aquí, nunca a 'read'.
+  // 'read' (Leído): todos los tomos leídos, total conocido.
+  // Se calcula sin ensureVolumes para que un total desconocido no se infle
+  // hasta el tomo marcado más alto.
+  function shelfCategories(series) {
     var vols = Array.isArray(series.volumes) ? series.volumes : [];
     var extras = Array.isArray(series.extras) ? series.extras : [];
-    var read = 0;
-    vols.forEach(function (v) { if (v === 2) read++; });
-    extras.forEach(function (e) { if (e && e.state === 2) read++; });
-    if (!read) return 'not-started';
+    var owned = 0, read = 0;
+    vols.forEach(function (v) { if (v >= 1) owned++; if (v === 2) read++; });
+    extras.forEach(function (e) {
+      if (e && e.state >= 1) owned++;
+      if (e && e.state === 2) read++;
+    });
     var known = Math.round(Number(series.totalVolumes) || 0);
-    if (known <= 0) return 'started';
-    var total = Math.max(known, vols.length) + extras.length;
-    return read >= total ? 'finished' : 'started';
+    var total = known > 0 ? Math.max(known, vols.length) + extras.length : 0;
+    var cats = [];
+    if (owned >= 1) cats.push('started');
+    if (total > 0 && owned >= total) cats.push('finished');
+    if (owned === 0) cats.push('not-started');
+    if (read >= 1 && !(total > 0 && read >= total)) cats.push('reading');
+    if (total > 0 && read >= total) cats.push('read');
+    return cats;
   }
   var PRICE_KINDS = ['', 'oferta', 'segunda-mano'];
   function cleanPrice(v) { var n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; }
@@ -100,7 +112,7 @@
     var s = { series: 0, wishlist: 0, total: 0, owned: 0, read: 0, pending: 0, unreadOwned: 0,
       completeSeries: 0, spent: 0, saved: 0, deals: 0, secondHand: 0, byOrigin: {}, byEdition: {}, readThisMonth: 0, lastRead: [] };
     (list || []).forEach(function (series) {
-      if (series.wishlist) { s.wishlist++; return; }
+      if (series.wishlist) s.wishlist++;
       s.series++;
       var st = seriesStats(series);
       s.total += st.total; s.owned += st.owned; s.read += st.read; s.pending += st.pending; s.unreadOwned += st.unreadOwned;
@@ -764,7 +776,7 @@
   }
 
   var api = { ORIGINS: ORIGINS, originLabel: originLabel, cycleState: cycleState, ensureVolumes: ensureVolumes,
-    applyRange: applyRange, seriesStats: seriesStats, readingSection: readingSection, nextMissing: nextMissing, nextUnread: nextUnread,
+    applyRange: applyRange, seriesStats: seriesStats, shelfCategories: shelfCategories, nextMissing: nextMissing, nextUnread: nextUnread,
     summary: summary, volumePriceInfo: volumePriceInfo, seriesSpent: seriesSpent, sanitizeSeries: sanitizeSeries, sanitizeBackup: sanitizeBackup,
     normalizeTitle: normalizeTitle, detectEdition: detectEdition, stripEditionWords: stripEditionWords,
     parsePublisherEditions: parsePublisherEditions, parseBookVolume: parseBookVolume,

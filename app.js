@@ -9,7 +9,7 @@ if(localOwner){pendingSeries=state.series;state={series:[]};}
 else state={series:state.series};
 let settings=loadSettings();
 let searchOrigin='', currentId=null, deferredInstall=null, lastResults=[], wantedEdition=null;
-let shelfTab='all'; // pestaña de la estantería (v2.21), se guarda con la navegación
+let shelfTab='all'; // pestaña de la estantería, se guarda con la navegación
 const icon=n=>`<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -221,35 +221,44 @@ function show(view){document.querySelectorAll('.view').forEach(v=>v.classList.ad
 
 /* ---------- Biblioteca ---------- */
 ['libSearch','libFilter','libSort'].forEach(id=>$('#'+id).addEventListener('input',renderLibrary));
-// Pestañas de la estantería como en BingeTracker (v2.21): arriba, tipo
-// subpáginas. Todos / Comenzadas / Sin comenzar / Terminadas / Deseos.
-// La clasificación se deriva de los marcados (readingSection en core.js),
-// sin campos nuevos: Terminadas = todos los tomos leídos con total
-// conocido; Comenzadas = al menos un leído sin terminar; Sin comenzar =
-// ningún leído. La pestaña elegida se conserva al recargar y al volver
-// de una ficha (va en la navegación guardada).
+// Pestañas de la estantería como en BingeTracker (v2.21), con las
+// definiciones de Víctor (v2.22): son filtros y pueden solaparse.
+// Comenzadas = algún tomo obtenido; Terminadas = todos obtenidos (sin
+// importar si están leídos); Sin empezar = ningún tomo obtenido;
+// Leyendo = alguno leído sin terminar de leer; Leído = todos leídos.
+// La clasificación se deriva de los marcados (shelfCategories en
+// core.js), sin campos nuevos. La lista de deseos ya no existe en la
+// interfaz (Sin empezar cumple esa función); el campo wishlist de los
+// datos guardados se conserva intacto y esas series se ven como las
+// demás. La pestaña elegida se conserva al recargar y al volver de una
+// ficha (va en la navegación guardada).
 const SHELF_TABS=[
  {key:'all',title:'Todos',empty:'Tu estantería está vacía.'},
- {key:'started',title:'Comenzadas',badge:'COMENZADA',empty:'Ninguna serie comenzada todavía: marca un tomo como leído y aparecerá aquí.'},
- {key:'not-started',title:'Sin comenzar',badge:'SIN COMENZAR',empty:'Nada por comenzar: todo lo de tu estantería ya está en marcha o terminado.'},
- {key:'finished',title:'Terminadas',badge:'TERMINADA',empty:'Aún no has terminado ninguna serie.'},
- {key:'wishlist',title:'Deseos',badge:'DESEO',empty:'No tienes series en deseos.'}];
+ {key:'started',title:'Comenzadas',badge:'COMENZADA',empty:'Ninguna colección comenzada todavía: marca un tomo como obtenido y aparecerá aquí.'},
+ {key:'finished',title:'Terminadas',badge:'TERMINADA',empty:'Aún no tienes ninguna colección completa.'},
+ {key:'not-started',title:'Sin empezar',badge:'SIN EMPEZAR',empty:'Nada sin empezar: de todo lo de tu estantería tienes algún tomo.'},
+ {key:'reading',title:'Leyendo',badge:'LEYENDO',empty:'No estás leyendo ninguna serie ahora mismo.'},
+ {key:'read',title:'Leído',badge:'LEÍDO',empty:'Aún no te has terminado de leer ninguna serie.'}];
 const shelfBadge=key=>(SHELF_TABS.find(t=>t.key===key)||{}).badge||'';
-function libraryCard(s,section){const st=C.seriesStats(s);const badge=shelfBadge(section);return `
+// En Todos la insignia es la categoría más avanzada de la serie.
+const BADGE_PRIORITY=['read','finished','reading','started','not-started'];
+function libraryCard(s,cats){const st=C.seriesStats(s);
+ const section=shelfTab!=='all'&&cats.includes(shelfTab)?shelfTab
+  :(BADGE_PRIORITY.find(k=>cats.includes(k))||'');
+ const badge=shelfBadge(section);return `
   <button class="card" data-open="${esc(s.id)}"><span class="card-cover">${imgTag(displayCovers(s),"")}
   ${badge?`<span class="status-badge st-${section}">${badge}</span>`:''}</span>
   <div class="body">${originBadge(s.origin)}
   <h3>${esc(s.title)}</h3>${s.editionName?`<div class="edition">${esc(s.editionName)}</div>`:''}
   <div class="bar"><i style="width:${st.pctOwned}%"></i></div>
   <small>${s.totalVolumes?st.owned+'/'+st.total+' tomos · '+st.read+' leídos'+(st.complete?' · completa':''):'Tomos por confirmar en las fuentes · '+st.read+' leídos'}</small></div></button>`;}
-let scrollShelfTab=false;
 function renderLibrary(){
  const q=$('#libSearch').value.toLowerCase(),f=$('#libFilter').value,sort=$('#libSort').value;
- // Apartado de cada serie antes de seriesStats/nextUnread: ensureVolumes
- // puede inflar un total desconocido hasta el tomo marcado más alto y una
- // serie con total por confirmar parecería terminada (v2.21).
- const sectionOf=new Map(state.series.map(s=>[s.id,s.wishlist?'wishlist':C.readingSection(s)]));
- const cont=state.series.filter(s=>!s.wishlist&&C.nextUnread(s)).slice(0,8);
+ // Categorías de cada serie antes de seriesStats/nextUnread:
+ // ensureVolumes puede inflar un total desconocido hasta el tomo marcado
+ // más alto y una serie con total por confirmar parecería terminada.
+ const catsOf=new Map(state.series.map(s=>[s.id,C.shelfCategories(s)]));
+ const cont=state.series.filter(s=>C.nextUnread(s)).slice(0,8);
  $('#continueBox').innerHTML=cont.length?`<h3>${icon('book')} Continuar leyendo</h3><div class="continue">`+
   cont.map(s=>`<button class="cont" data-open="${esc(s.id)}">${imgTag(volumeCandidates(s,C.nextUnread(s)),"")}
   <span><b>${esc(s.title)}</b><br><small>Siguiente: tomo ${C.nextUnread(s)}${s.editionName?' · '+esc(s.editionName):''}</small></span></button>`).join('')+'</div>':'';
@@ -258,32 +267,25 @@ function renderLibrary(){
  // el filtro, para ver de un vistazo dónde está cada resultado.
  let list=state.series.filter(s=>{if(q&&!s.title.toLowerCase().includes(q))return false;const st=C.seriesStats(s);
   if(['JP','KR','CN'].includes(f))return s.origin===f||(f==='CN'&&s.origin==='TW');
-  if(f==='incomplete')return!s.wishlist&&st.pending>0;
-  if(f==='unread')return!s.wishlist&&st.unreadOwned>0;
-  if(f==='complete')return!s.wishlist&&st.complete;return true;});
+  if(f==='incomplete')return st.pending>0;
+  if(f==='unread')return st.unreadOwned>0;
+  if(f==='complete')return st.complete;return true;});
  list.sort((a,b)=>sort==='title'?a.title.localeCompare(b.title):sort==='progress'?C.seriesStats(b).pctOwned-C.seriesStats(a).pctOwned:sort==='owned'?C.seriesStats(b).owned-C.seriesStats(a).owned:b.updatedAt-a.updatedAt);
  const counts={all:list.length};
- for(const s of list)counts[sectionOf.get(s.id)]=(counts[sectionOf.get(s.id)]||0)+1;
- const tabsBox=$('#shelfTabs'),tabsScroll=tabsBox.scrollLeft;
+ for(const s of list)for(const k of catsOf.get(s.id))counts[k]=(counts[k]||0)+1;
+ const tabsBox=$('#shelfTabs');
  tabsBox.innerHTML=SHELF_TABS.map(t=>`<button type="button" role="tab" data-shelf-tab="${t.key}"
    aria-selected="${shelfTab===t.key}" aria-label="${t.title}, ${counts[t.key]||0} series" class="shelf-tab${shelfTab===t.key?' active':''}">${t.title}<span class="shelf-tab-count">${counts[t.key]||0}</span></button>`).join('');
  document.querySelectorAll('[data-shelf-tab]').forEach(b=>b.onclick=()=>{
-  shelfTab=b.dataset.shelfTab;scrollShelfTab=true;saveNav();renderLibrary();
+  shelfTab=b.dataset.shelfTab;saveNav();renderLibrary();
   const act=document.querySelector('[data-shelf-tab].active');
   if(act)act.focus({preventScroll:true});});
- // La fila de pestañas conserva su desplazamiento entre repintados; al
- // cambiar de pestaña (o al restaurarla) la activa queda centrada sin
- // mover la página.
- tabsBox.scrollLeft=tabsScroll;
- if(scrollShelfTab){scrollShelfTab=false;
-  const act=tabsBox.querySelector('[data-shelf-tab].active');
-  if(act)tabsBox.scrollLeft=act.offsetLeft-(tabsBox.clientWidth-act.offsetWidth)/2;}
- const visible=shelfTab==='all'?list:list.filter(s=>sectionOf.get(s.id)===shelfTab);
+ const visible=shelfTab==='all'?list:list.filter(s=>catsOf.get(s.id).includes(shelfTab));
  $('#libraryEmpty').classList.toggle('hidden',state.series.length>0);
  const searching=!!q||f!=='all';
  $('#libraryGrid').innerHTML=!state.series.length?'':(visible.length
   ?`<p class="shelf-count">${visible.length} serie${visible.length===1?'':'s'}</p>
-    <div class="grid">${visible.map(s=>libraryCard(s,sectionOf.get(s.id))).join('')}</div>`
+    <div class="grid">${visible.map(s=>libraryCard(s,catsOf.get(s.id))).join('')}</div>`
   :`<p class="muted">${searching?'Ninguna serie coincide con la búsqueda o el filtro en este apartado.'
     :(SHELF_TABS.find(t=>t.key===shelfTab)||{}).empty||''}</p>`);
  document.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>openDetail(el.dataset.open));
@@ -519,10 +521,8 @@ function renderResults(){
   ${edBadges.map(x=>`<span class="badge st1">${icon('layers')} ${esc(x)}</span>`).join('')}
   <h3>${esc(m.title)}</h3><p>${esc(m.synopsis)}</p>
   <p class="sources">Fuentes: ${esc([...new Set(m.sources||[m.source])].join(', '))}${editions.length?' · '+editions.length+(editions.length===1?' edición conocida':' ediciones conocidas'):''}</p>
-  <div class="row"><button class="primary" data-add="${i}">${icon('plus')} Añadir colección</button>
-  <button data-wish="${i}">${icon('heart')} Deseo</button></div></div></div>`;}).join('');
- document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>chooseEdition(lastResults[+b.dataset.add],false));
- document.querySelectorAll('[data-wish]').forEach(b=>b.onclick=()=>chooseEdition(lastResults[+b.dataset.wish],true));
+  <div class="row"><button class="primary" data-add="${i}">${icon('plus')} Añadir colección</button></div></div></div>`;}).join('');
+ document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>chooseEdition(lastResults[+b.dataset.add]));
 }
 
 /* ---------- Ediciones y portadas por tomo ---------- */
@@ -853,7 +853,7 @@ async function ensureMangaBaka(m,force){
  job.finally(()=>bakaJobs.delete(key));
  return job;
 }
-async function chooseEdition(m,wishlist){
+async function chooseEdition(m){
  // Selector PROGRESIVO: se abre al instante con lo ya conocido (caché o
  // editoriales de la búsqueda) y se completa según responden MangaBaka y
  // los catálogos de libros, en paralelo. Antes esperaba en serie a
@@ -928,9 +928,9 @@ async function chooseEdition(m,wishlist){
   const card=document.querySelector('.modal-card');
   if(card&&render._scroll)card.scrollTop=render._scroll;
   if(card)card.onscroll=()=>{render._scroll=card.scrollTop;};
-  document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{closed=true;addSeries(m,flat[+b.dataset.ed],wishlist,books);});
+  document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{closed=true;addSeries(m,flat[+b.dataset.ed],books);});
   const retry=document.getElementById('retryEditions');
-  if(retry)retry.onclick=()=>{bakaFailAt.delete(C.normalizeTitle(m.title));chooseEdition(m,wishlist);};
+  if(retry)retry.onclick=()=>{bakaFailAt.delete(C.normalizeTitle(m.title));chooseEdition(m);};
  };
  render();
  loadIsbnIndex().then(()=>render());
@@ -1203,21 +1203,21 @@ async function buildVolumeData(m,edition,books){
   editionCover:editionCoverCandidates[0]||'',editionCoverCandidates};
 }
 function containedRange(n,per){const a=(n-1)*per+1;return a+'–'+(a+per-1);}
-async function addSeries(m,edition,wishlist,books){
+async function addSeries(m,edition,books){
  closeModal();toast('Preparando tomos y portadas…');
  await loadIsbnIndex();await loadGeneratedIsbn(m);
  const vd=await buildVolumeData(m,edition,books);
  const id=(m.sourceIds?.mangabaka?'mangabaka-'+m.sourceIds.mangabaka:m.source+'-'+m.sourceId)+'-'+C.normalizeTitle(edition.name).replace(/\s+/g,'-');
  if(state.series.some(s=>s.id===id)){toast('Esa edición ya está en tu estantería');openDetail(id);return;}
- const s=C.sanitizeSeries({...m,cover:fixCoverUrl(m.cover),coverCandidates:coverList(m.coverCandidates,m.cover),id,wishlist,totalVolumes:vd.total,volumes:[],
+ const s=C.sanitizeSeries({...m,cover:fixCoverUrl(m.cover),coverCandidates:coverList(m.coverCandidates,m.cover),id,wishlist:false,totalVolumes:vd.total,volumes:[],
   editionName:edition.name,publisher:edition.publisher,editionLanguage:edition.language,editionKey:edition.editionKey,
   editionCover:vd.editionCover,editionCoverCandidates:vd.editionCoverCandidates,
   volumesPerBook:edition.volumesPerBook,volumeCovers:vd.covers,volumeCoverCandidates:vd.candidates,
   volumeCoverKind:vd.kind,volumeMeta:vd.meta,
   sourceIds:m.sourceIds||{[m.source]:m.sourceId},coverCheck:220,lastRefreshAt:Date.now()});
  state.series.unshift(s);save();renderLibrary();renderResults();
- toast(wishlist?'Añadida a deseos':'Añadida a tu estantería');
- if(!wishlist)openDetail(s.id);
+ toast('Añadida a tu estantería');
+ openDetail(s.id);
 }
 $('#manualForm').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);
  const s=C.sanitizeSeries({title:fd.get('title'),origin:fd.get('origin'),totalVolumes:0,
@@ -1424,7 +1424,6 @@ function renderDetail(){
  <div class="row" style="margin-top:10px">
   <button id="refreshBtn">${icon('spark')} Actualizar datos y tomos</button>
   <button id="addExtra">${icon('plus')} Añadir especial/extra</button>
-  <button id="toggleWish">${s.wishlist?icon('library')+' Mover a mi estantería':icon('heart')+' Mover a deseos'}</button>
   <button id="deleteSeries">${icon('trash')} Eliminar serie</button>
  </div>
  <label style="display:block;margin-top:14px">Tu nota<textarea id="noteInput" rows="3" placeholder="Dónde lo compras, estado de los tomos…">${esc(s.note)}</textarea></label>
@@ -1453,7 +1452,6 @@ function renderDetail(){
  $('#refreshBtn').onclick=()=>refreshSeries(s,true);
  $('#addExtra').onclick=()=>{const name=prompt('Nombre del especial (ej. «Guía oficial», «Tomo 0»)');
   if(name){s.extras.push({name,state:0});touch();}};
- $('#toggleWish').onclick=()=>{s.wishlist=!s.wishlist;touch();};
  $('#deleteSeries').onclick=()=>{if(confirm(`¿Eliminar «${s.title}» de tu colección?`)){
   state.series=state.series.filter(x=>x.id!==s.id);save();
   closeDetail();toast('Serie eliminada');}};
@@ -1509,7 +1507,7 @@ function renderSummary(){
  const card=(v,l)=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`;
  $('#summaryCards').innerHTML=card(s.series,s.series===1?'serie en tu estantería':'series en tu estantería')+card(s.owned,'tomos obtenidos')+
   card(s.read,'tomos leídos')+card(s.pending,'tomos que te faltan')+card(s.unreadOwned,'en casa sin leer')+
-  card(s.pctOwned+'%','de la colección')+card(s.completeSeries,'series completas')+card(s.wishlist,'en deseos')+
+  card(s.pctOwned+'%','de la colección')+card(s.completeSeries,'series completas')+
   card(s.readThisMonth,'leídos este mes')+(s.spent?card(fmtEur(s.spent),'invertido en tomos obtenidos'):'')+
   (s.saved?card(fmtEur(s.saved),'ahorrado en ofertas/segunda mano'):'')+
   (s.deals+s.secondHand?card(s.deals+s.secondHand,'tomos de oferta o segunda mano'):'');
@@ -1522,7 +1520,7 @@ function renderSummary(){
   `<div class="result">${imgTag(displayCovers(state.series.find(y=>y.id===x.id)||x),"")}<div><h3>${esc(x.title)}</h3>
   <p>Última lectura: ${new Date(x.at).toLocaleDateString('es-ES')}</p></div></div>`).join('')
   :'<p class="muted">Marca un tomo como leído y aparecerá aquí.</p>';
- const shop=state.series.filter(x=>!x.wishlist&&C.nextMissing(x)).map(x=>({x,n:C.nextMissing(x)})).slice(0,10);
+ const shop=state.series.filter(x=>C.nextMissing(x)).map(x=>({x,n:C.nextMissing(x)})).slice(0,10);
  $('#shoppingList').innerHTML=shop.length?shop.map(({x,n})=>
   `<div class="result">${imgTag(volumeCandidates(x,n),"")}<div><h3>${esc(x.title)}</h3>
   <p>Te falta el tomo <b>${n}</b>${x.editionName?' · '+esc(x.editionName):''}</p></div></div>`).join('')
@@ -1551,8 +1549,9 @@ syncSettings();renderLibrary();askLanguage();repairSavedSeries();
 // Recargar te deja donde estabas: misma pestaña y misma serie abierta.
 try{const nav=JSON.parse(localStorage.getItem(LS_NAV)||'{}');
  navOpenId=nav.openId||null;
+ if(nav.shelfTab==='wishlist')nav.shelfTab='not-started'; // v2.22: deseos fuera
  if(SHELF_TABS.some(t=>t.key===nav.shelfTab)&&nav.shelfTab!==shelfTab){
-  shelfTab=nav.shelfTab;scrollShelfTab=true;renderLibrary();}
+  shelfTab=nav.shelfTab;renderLibrary();}
  if(nav.view&&nav.view!=='library'&&document.querySelector('#view-'+nav.view))show(nav.view);
  if(navOpenId&&state.series.some(x=>x.id===navOpenId))openDetail(navOpenId);
  else if(navOpenId&&!pendingSeries)navOpenId=null; // serie que ya no está: no resucita

@@ -686,3 +686,35 @@ solo cuando está mi cuenta iniciada».
   como leído mueve la serie a Terminadas al momento.
 - Marca «Tomo a Tomo v2.21 · 14 dic 2026», caché `tomo-a-tomo-v2-21`.
   Sin cambios en fragmentos de datos.
+
+## v2.22 · 14 dic 2026 — Filtros de la estantería según Víctor, sin deseos (en local, sin subir)
+
+- Víctor corrigió las definiciones de la v2.21: los filtros de arriba
+  son ahora **Todos / Comenzadas / Terminadas / Sin empezar / Leyendo /
+  Leído**, en dos filas de 3 para que no sea una única línea demasiado
+  larga, con contador por pestaña. Son filtros y pueden solaparse: una
+  colección completa y leída sale en Comenzadas, Terminadas y Leído.
+- Definiciones exactas (`shelfCategories` en core.js, derivadas de los
+  marcados, sin campos nuevos; «obtenido» incluye los leídos):
+  Comenzadas = algún tomo obtenido; Terminadas = todos los tomos
+  obtenidos con total conocido, sin importar si están leídos; Sin
+  empezar = ningún tomo obtenido; Leyendo = alguno leído y aún sin
+  terminar de leer (con total por confirmar y leídos va aquí); Leído =
+  todos los tomos leídos con total conocido.
+- **Lista de deseos fuera de la interfaz**: sin pestaña Deseos, sin
+  botón «Deseo» al añadir desde la búsqueda, sin «Mover a deseos» en la
+  ficha y sin tarjeta «en deseos» en Resumen, porque Sin empezar cumple
+  esa función. El campo `wishlist` de los datos guardados, la nube y
+  las copias se conserva intacto por compatibilidad; una serie que
+  estaba en deseos se ve ahora como las demás (en Todos y, si no tiene
+  tomos obtenidos, en Sin empezar) y cuenta en Resumen, Continuar
+  leyendo y la lista de la compra. La pestaña guardada «Deseos» de la
+  v2.21 pasa a Sin empezar al abrir.
+- Insignias de tarjeta acordes: COMENZADA / TERMINADA / SIN EMPEZAR /
+  LEYENDO / LEÍDO; en Todos se enseña la categoría más avanzada de la
+  serie y en cada pestaña la de esa pestaña. Sin insignia DESEO.
+- Buscador, filtro y orden siguen dentro de la pestaña elegida, con los
+  contadores contando resultados; la pestaña se conserva al recargar y
+  al volver de una ficha.
+- Marca «Tomo a Tomo v2.22 · 14 dic 2026», caché `tomo-a-tomo-v2-22`.
+  Sin cambios en fragmentos de datos.

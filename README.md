@@ -10,11 +10,11 @@ Instalable en el móvil, funciona sin conexión (el catálogo necesita internet)
 
 ## Funciones
 
-- Buscar series con filtro por origen (manga/manhwa/manhua) y añadirlas o guardarlas en deseos.
+- Buscar series con filtro por origen (manga/manhwa/manhua) y añadirlas a tu estantería.
 - Ficha con portada, sinopsis, estado, géneros, autores, nota y tu valoración con estrellas.
 - Rejilla de tomos con 3 estados, marcado por rangos («del 1 al 20 obtenidos y leídos»),
   tomos especiales/extras, total de tomos ajustable a mano y precio por tomo.
-- Estantería con buscador, filtros (origen, deseos, me faltan, sin leer, completas) y ordenación.
+- Estantería con pestañas Todos / Comenzadas / Sin empezar / Terminadas / Leyendo / Leído (filtros que pueden solaparse), buscador, filtros y ordenación.
 - **Resumen**: series, tomos obtenidos/leídos/pendientes, % de colección, series completas,
   inversión real por tomo (con precio propio si fue oferta o segunda mano), desglose por origen, últimas lecturas y lista de «te falta el siguiente».
 - Copia de seguridad JSON exportable/importable; guardado local con copia de respaldo automática.
