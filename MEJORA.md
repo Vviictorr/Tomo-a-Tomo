@@ -718,3 +718,22 @@ solo cuando está mi cuenta iniciada».
   al volver de una ficha.
 - Marca «Tomo a Tomo v2.22 · 14 dic 2026», caché `tomo-a-tomo-v2-22`.
   Sin cambios en fragmentos de datos.
+
+## v2.23 · 14 dic 2026 — En proceso, enteras solo en Terminadas, Sin empezar arriba (en local, sin subir)
+
+- Tres ajustes de Víctor sobre los filtros de la v2.22: «Comenzadas»
+  pasa a llamarse **En proceso** en pestaña, insignia (EN PROCESO) y
+  textos de interfaz; una colección que ya tiene entera sale de En
+  proceso y solo está en **Terminadas** (En proceso = algún tomo
+  obtenido y no todos, con total por confirmar va en En proceso); y
+  **Sin empezar** y **Todos** intercambian posiciones manteniendo dos
+  filas de 3: fila 1 Sin empezar / En proceso / Terminadas, fila 2
+  Todos / Leyendo / Leído.
+- El seleccionado por defecto sigue siendo **Todos** aunque esté en la
+  fila de abajo: sin pestaña guardada válida se abre en Todos, y la
+  pestaña guardada de antes se respeta al recargar (la «Comenzadas» de
+  la v2.22, misma clave `started`, abre en En proceso).
+- Resto igual: Sin empezar = ningún tomo obtenido; Leyendo = alguno
+  leído sin terminar de leer; Leído = todos leídos. Datos intactos,
+  sin campos nuevos ni cambios en fragmentos de datos.
+- Marca «Tomo a Tomo v2.23 · 14 dic 2026», caché `tomo-a-tomo-v2-23`.

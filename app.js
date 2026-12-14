@@ -222,10 +222,14 @@ function show(view){document.querySelectorAll('.view').forEach(v=>v.classList.ad
 /* ---------- Biblioteca ---------- */
 ['libSearch','libFilter','libSort'].forEach(id=>$('#'+id).addEventListener('input',renderLibrary));
 // Pestañas de la estantería como en BingeTracker (v2.21), con las
-// definiciones de Víctor (v2.22): son filtros y pueden solaparse.
-// Comenzadas = algún tomo obtenido; Terminadas = todos obtenidos (sin
-// importar si están leídos); Sin empezar = ningún tomo obtenido;
-// Leyendo = alguno leído sin terminar de leer; Leído = todos leídos.
+// definiciones de Víctor (v2.22, ajustes v2.23): son filtros y pueden
+// solaparse, salvo En proceso y Terminadas. En proceso = algún tomo
+// obtenido y no todos; Terminadas = todos obtenidos (sin importar si
+// están leídos); Sin empezar = ningún tomo obtenido; Leyendo = alguno
+// leído sin terminar de leer; Leído = todos leídos. Sin empezar va
+// arriba y Todos abajo (v2.23), pero el seleccionado por defecto sigue
+// siendo Todos (shelfTab arranca en 'all' y solo lo cambia la pestaña
+// guardada de la navegación).
 // La clasificación se deriva de los marcados (shelfCategories en
 // core.js), sin campos nuevos. La lista de deseos ya no existe en la
 // interfaz (Sin empezar cumple esa función); el campo wishlist de los
@@ -233,10 +237,10 @@ function show(view){document.querySelectorAll('.view').forEach(v=>v.classList.ad
 // demás. La pestaña elegida se conserva al recargar y al volver de una
 // ficha (va en la navegación guardada).
 const SHELF_TABS=[
- {key:'all',title:'Todos',empty:'Tu estantería está vacía.'},
- {key:'started',title:'Comenzadas',badge:'COMENZADA',empty:'Ninguna colección comenzada todavía: marca un tomo como obtenido y aparecerá aquí.'},
- {key:'finished',title:'Terminadas',badge:'TERMINADA',empty:'Aún no tienes ninguna colección completa.'},
  {key:'not-started',title:'Sin empezar',badge:'SIN EMPEZAR',empty:'Nada sin empezar: de todo lo de tu estantería tienes algún tomo.'},
+ {key:'started',title:'En proceso',badge:'EN PROCESO',empty:'Ninguna colección en proceso: marca un tomo como obtenido y aparecerá aquí.'},
+ {key:'finished',title:'Terminadas',badge:'TERMINADA',empty:'Aún no tienes ninguna colección completa.'},
+ {key:'all',title:'Todos',empty:'Tu estantería está vacía.'},
  {key:'reading',title:'Leyendo',badge:'LEYENDO',empty:'No estás leyendo ninguna serie ahora mismo.'},
  {key:'read',title:'Leído',badge:'LEÍDO',empty:'Aún no te has terminado de leer ninguna serie.'}];
 const shelfBadge=key=>(SHELF_TABS.find(t=>t.key===key)||{}).badge||'';

@@ -37,10 +37,12 @@
       pctOwned: total ? Math.round(owned / total * 100) : 0, pctRead: total ? Math.round(read / total * 100) : 0,
       complete: total > 0 && owned === total, finishedReading: total > 0 && read === total };
   }
-  // Categorías de la estantería (v2.22), derivadas de los marcados, sin
-  // campos nuevos. Son filtros y pueden solaparse: una colección completa
-  // y leída está en 'started', 'finished' y 'read' a la vez.
-  // 'started' (Comenzadas): algún tomo obtenido (los leídos cuentan).
+  // Categorías de la estantería (v2.23), derivadas de los marcados, sin
+  // campos nuevos. Son filtros y pueden solaparse, salvo En proceso y
+  // Terminadas: una colección completa y leída está en 'finished' y
+  // 'read', pero ya no en 'started'.
+  // 'started' (En proceso): algún tomo obtenido y no todos (los leídos
+  //   cuentan como obtenidos; con el total por confirmar va aquí).
   // 'finished' (Terminadas): todos los tomos obtenidos, total conocido,
   //   sin importar si están leídos.
   // 'not-started' (Sin empezar): ningún tomo obtenido.
@@ -61,7 +63,7 @@
     var known = Math.round(Number(series.totalVolumes) || 0);
     var total = known > 0 ? Math.max(known, vols.length) + extras.length : 0;
     var cats = [];
-    if (owned >= 1) cats.push('started');
+    if (owned >= 1 && !(total > 0 && owned >= total)) cats.push('started');
     if (total > 0 && owned >= total) cats.push('finished');
     if (owned === 0) cats.push('not-started');
     if (read >= 1 && !(total > 0 && read >= total)) cats.push('reading');

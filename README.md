@@ -14,7 +14,7 @@ Instalable en el móvil, funciona sin conexión (el catálogo necesita internet)
 - Ficha con portada, sinopsis, estado, géneros, autores, nota y tu valoración con estrellas.
 - Rejilla de tomos con 3 estados, marcado por rangos («del 1 al 20 obtenidos y leídos»),
   tomos especiales/extras, total de tomos ajustable a mano y precio por tomo.
-- Estantería con pestañas Todos / Comenzadas / Sin empezar / Terminadas / Leyendo / Leído (filtros que pueden solaparse), buscador, filtros y ordenación.
+- Estantería con pestañas Sin empezar / En proceso / Terminadas / Todos / Leyendo / Leído en dos filas (Todos seleccionado por defecto; filtros que pueden solaparse, salvo En proceso y Terminadas), buscador, filtros y ordenación.
 - **Resumen**: series, tomos obtenidos/leídos/pendientes, % de colección, series completas,
   inversión real por tomo (con precio propio si fue oferta o segunda mano), desglose por origen, últimas lecturas y lista de «te falta el siguiente».
 - Copia de seguridad JSON exportable/importable; guardado local con copia de respaldo automática.
