@@ -11,6 +11,12 @@ Instalable en el móvil, funciona sin conexión (el catálogo necesita internet)
 ## Funciones
 
 - Buscar series con filtro por origen (manga/manhwa/manhua) y añadirlas a tu estantería.
+  La coincidencia exacta sale al instante del índice local guardado en la web;
+  las fuentes externas solo añaden resultados en segundo plano.
+- Escanear el código de barras de un tomo (o teclear su ISBN) y abrir su
+  edición y tomo exactos, o tu ficha con el tomo resaltado si ya lo tienes.
+- Pestaña «Me faltan»: todo lo que te falta agrupado por edición con rangos
+  compactos, coste estimado si hay precio, compartir y exportar texto/CSV.
 - Ficha con portada, sinopsis, estado, géneros, autores, nota y tu valoración con estrellas.
 - Rejilla de tomos con 3 estados, marcado por rangos («del 1 al 20 obtenidos y leídos»),
   tomos especiales/extras, total de tomos ajustable a mano y precio por tomo.
@@ -54,7 +60,7 @@ reglas de solo-dueño como en el resto de apps de Víctor.
 2. Activar GitHub Pages desde `main` (raíz). La raíz ya sirve `index.html`.
 3. Opcional: Firebase para cuentas y sincronizar entre móvil y ordenador.
 
-Marca visible: **Tomo a Tomo v2.8 · 13 dic 2026** (en Ajustes). Caché SW: `tomo-a-tomo-v2-8`.
+Marca visible: **Tomo a Tomo v3.0 · 24 dic 2026** (en Ajustes). Caché SW: `tomo-a-tomo-v3-0`.
 
 
 ## Ronda 2: ediciones, portadas por tomo e idioma
