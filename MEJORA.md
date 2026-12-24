@@ -737,3 +737,57 @@ solo cuando está mi cuenta iniciada».
   leído sin terminar de leer; Leído = todos leídos. Datos intactos,
   sin campos nuevos ni cambios en fragmentos de datos.
 - Marca «Tomo a Tomo v2.23 · 14 dic 2026», caché `tomo-a-tomo-v2-23`.
+
+## v3.0 · 24 dic 2026 — búsqueda instantánea, ISBN, me faltan (en local, sin subir)
+
+- **Búsqueda índice local primero**: tu estantería + índice empaquetado
+  (coincidencia exacta de título) salen al instante (~250-340 ms con la
+  pausa de tecleo de 200 ms incluida, medido en Chromium; antes
+  1,15-1,58 s) y las fuentes externas (Kitsu, AniList, Jikan) van en
+  segundo plano solo añadiendo resultados, con estado «resultados
+  parciales» mientras llegan y cierre sin aviso colgando. MangaBaka en
+  vivo ya no se espera en la búsqueda (su volcado es el índice local;
+  queda como refresco silencioso del selector de ediciones, que tampoco
+  lo espera si el índice ya dio ediciones). Con todas las fuentes
+  externas caídas la exacta local sigue saliendo (antes: 0 resultados).
+  Tendencias con caché local y lista popular sin red.
+- **Caché primero**: SW `tomo-a-tomo-v3-0` sirve cáscara, fragmentos
+  `data/` y portadas ya vistas desde caché con refresco en segundo
+  plano; assets con `?v=3.0` (app/core/cloud/styles/sw) para no mezclar
+  HTML nuevo con JS viejo, SW nuevo se activa al instante y la app
+  recarga una sola vez al cambiar de controlador. Sin red la app abre
+  y la búsqueda exacta local funciona desde los fragmentos cacheados.
+- **ISBN**: escaneo con BarcodeDetector + cámara donde exista, tecleo
+  con validación de dígito de control (ISBN-13 e ISBN-10), índice
+  inverso local nuevo `data/isbn-reverse.json` (7.537 ISBN generado de
+  los fragmentos ISBN existentes; regenerar con
+  `~/workspace/tomo-pruebas/v300/generar-isbn-reverse.py`). Abre la
+  edición+tomo exactos, o tu ficha con el tomo resaltado y marcable si
+  ya lo tienes; ISBN ambiguo entre series (50) pide elegir; ISBN no
+  indexado lo dice y ofrece buscar por título, nunca adivina edición.
+  Permiso de cámara denegado o sin BarcodeDetector: mensaje y tecleo.
+- **Me faltan**: pestaña propia agrupada por serie/edición con rangos
+  compactos (5-9, 12), total de tomos, coste estimado solo si hay
+  precio conocido (habitual o media de precios propios, etiquetado),
+  compartir (navigator.share/clipboard) y exportar texto/CSV. Series
+  con total por confirmar apartadas y etiquetadas, sin inventar.
+- **Completar colección** en la ficha (confirmación + deshacer), rangos
+  rápidos intactos. Estadísticas ampliadas: % leído de lo que tienes y
+  del total, precio medio, por editorial (con invertido), lectura por
+  mes y gasto por mes solo desde v3.0 (nuevo campo opcional
+  `acquiredLog`; de tomos anteriores no consta fecha de compra y se
+  dice tal cual). Sin campos obligatorios; Firebase, colección
+  `users/{uid}` y campos existentes intactos; `wishlist` sigue guardado
+  sin interfaz; filtros exactos de v2.23 sin tocar.
+- **Novedades de sus series: fuera.** Los datos locales solo traen
+  total/estado/editoriales, sin fechas fiables por edición española;
+  inventarlas degradaría la confianza. Se mantiene el aviso existente
+  de «hay N tomos nuevos» cuando un refresco sube el total.
+- Eliminado internamente: espera a MangaBaka en vivo en la búsqueda y
+  en el selector cuando el índice local ya responde; precarga de
+  tendencias con 8 llamadas a Kitsu. Nada de la colección se elimina.
+- Marca «Tomo a Tomo v3.0 · 24 dic 2026», caché `tomo-a-tomo-v3-0`.
+  Probado en Chromium real (390/360, mangabaka.org bloqueado, fuentes
+  caídas, migración v2.23, offline, sesión cerrada) en
+  `~/workspace/tomo-pruebas/v300/pruebas-v300.js`. Cámara real y cuenta
+  real no probadas.

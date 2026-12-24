@@ -211,6 +211,11 @@
       readLog: Array.isArray(raw.readLog) ? raw.readLog.filter(function (r) {
           return r && isFinite(Number(r.at)); })
         .map(function (r) { return { at: Number(r.at), vol: Math.round(Number(r.vol)) || 0 }; }).slice(-500) : [],
+      // v3.0, opcional: cuándo se marcó obtenido cada tomo (para gasto por
+      // mes). Las copias y documentos antiguos sin este campo cargan igual.
+      acquiredLog: Array.isArray(raw.acquiredLog) ? raw.acquiredLog.filter(function (r) {
+          return r && isFinite(Number(r.at)) && Math.round(Number(r.vol)) >= 1; })
+        .map(function (r) { return { at: Number(r.at), vol: Math.round(Number(r.vol)) }; }).slice(-2000) : [],
       coverCheck: Math.max(0, Math.round(Number(raw.coverCheck) || 0)),
       lastRefreshAt: num(raw.lastRefreshAt), addedAt: num(raw.addedAt) || Date.now(),
       lastReadAt: num(raw.lastReadAt), updatedAt: num(raw.updatedAt) || Date.now()
@@ -759,6 +764,11 @@
     });
     out.extras = Object.keys(extras).map(function (k) { return extras[k]; });
     out.volumePrices = Object.assign({}, older.volumePrices || {}, newer.volumePrices || {});
+    var acq = {};
+    (a.acquiredLog || []).concat(b.acquiredLog || []).forEach(function (r) {
+      if (r && r.vol >= 1 && (!acq[r.vol] || r.at < acq[r.vol].at)) acq[r.vol] = r;
+    });
+    out.acquiredLog = Object.keys(acq).map(function (k) { return acq[k]; });
     out.wishlist = !!(a.wishlist && b.wishlist);
     out.updatedAt = Math.max(a.updatedAt || 0, b.updatedAt || 0);
     out.addedAt = Math.min(a.addedAt || out.updatedAt, b.addedAt || out.updatedAt);
@@ -777,6 +787,175 @@
       .sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); });
   }
 
+  /* ---------- v3.0: me faltan, ISBN y estadísticas ampliadas ---------- */
+  // Rangos compactos: [1,2,3,5,7,8] -> "1-3, 5, 7-8"
+  function compactRanges(nums) {
+    var list = (nums || []).map(Number).filter(function (n) { return n >= 1; })
+      .sort(function (a, b) { return a - b; });
+    var out = [], start = null, prev = null;
+    list.forEach(function (n) {
+      if (start === null) { start = prev = n; return; }
+      if (n === prev) return;
+      if (n === prev + 1) { prev = n; return; }
+      out.push(start === prev ? String(start) : start + '-' + prev);
+      start = prev = n;
+    });
+    if (start !== null) out.push(start === prev ? String(start) : start + '-' + prev);
+    return out.join(', ');
+  }
+  // Tomos que faltan de una serie. Con el total por confirmar no se inventa:
+  // unknown=true y missing vacío (no se sabe qué falta).
+  function missingOf(series) {
+    var total = Math.round(Number(series && series.totalVolumes) || 0);
+    if (!total) return { unknown: true, missing: [], total: 0 };
+    var vols = Array.isArray(series.volumes) ? series.volumes : [];
+    var missing = [];
+    for (var n = 1; n <= total; n++) if (!(vols[n - 1] >= 1)) missing.push(n);
+    return { unknown: false, missing: missing, total: total };
+  }
+  // Precio estimado por tomo que falta: el habitual si lo hay; si no, la
+  // media de los precios propios conocidos (marcado como estimación); si
+  // no hay ningún precio, null y la app lo dice, no inventa una cifra.
+  function estimatedVolumePrice(series) {
+    var habitual = cleanPrice(series && series.pricePerVolume);
+    if (habitual) return { price: habitual, basis: 'habitual' };
+    var prices = [];
+    Object.keys((series && series.volumePrices) || {}).forEach(function (k) {
+      var p = cleanPrice(series.volumePrices[k] && series.volumePrices[k].price);
+      if (p) prices.push(p);
+    });
+    if (!prices.length) return { price: null, basis: '' };
+    var avg = prices.reduce(function (a, b) { return a + b; }, 0) / prices.length;
+    return { price: Math.round(avg * 100) / 100, basis: 'media-precios-propios' };
+  }
+  function missingReport(list) {
+    var groups = [], unknown = [], totalMissing = 0, totalCost = 0, costKnown = 0;
+    (list || []).forEach(function (series) {
+      var m = missingOf(series);
+      if (m.unknown) { unknown.push({ id: series.id, title: series.title,
+        editionName: series.editionName || '' }); return; }
+      if (!m.missing.length) return;
+      var est = estimatedVolumePrice(series);
+      var cost = est.price ? Math.round(est.price * m.missing.length * 100) / 100 : null;
+      totalMissing += m.missing.length;
+      if (cost !== null) { totalCost += cost; costKnown += m.missing.length; }
+      groups.push({ id: series.id, title: series.title,
+        editionName: series.editionName || '', publisher: series.publisher || '',
+        missing: m.missing, ranges: compactRanges(m.missing),
+        count: m.missing.length, total: m.total,
+        estPrice: est.price, estBasis: est.basis, estCost: cost });
+    });
+    groups.sort(function (a, b) { return a.title.localeCompare(b.title); });
+    return { groups: groups, unknown: unknown, totalMissing: totalMissing,
+      totalCost: Math.round(totalCost * 100) / 100, costKnownVolumes: costKnown };
+  }
+  function eur(n) {
+    return Number(n || 0).toLocaleString('es-ES',
+      { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  }
+  function missingText(report) {
+    var lines = ['Me faltan ' + report.totalMissing + ' tomos' +
+      (report.costKnownVolumes
+        ? ' (coste estimado de ' + report.costKnownVolumes + ' con precio conocido: ' +
+          eur(report.totalCost) + ')' : '') + ':'];
+    report.groups.forEach(function (g) {
+      lines.push('- ' + g.title + (g.editionName ? ' (' + g.editionName + ')' : '') +
+        ': tomos ' + g.ranges + ' [' + g.count + ']' +
+        (g.estCost !== null ? ' ~' + eur(g.estCost) : ''));
+    });
+    if (report.unknown.length) {
+      lines.push('Total por confirmar (no se sabe qué falta): ' +
+        report.unknown.map(function (u) { return u.title; }).join(', '));
+    }
+    return lines.join('\n');
+  }
+  function missingCsv(report) {
+    var esc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var lines = ['serie,edicion,editorial,tomos_que_faltan,n_tomos,coste_estimado_eur'];
+    report.groups.forEach(function (g) {
+      lines.push([esc(g.title), esc(g.editionName), esc(g.publisher), esc(g.ranges),
+        g.count, g.estCost === null ? '' : String(g.estCost).replace('.', ',')].join(','));
+    });
+    return lines.join('\n');
+  }
+  // ISBN tecleado o escaneado: acepta ISBN-13 e ISBN-10 (con guiones o
+  // espacios), valida el dígito de control y devuelve siempre ISBN-13.
+  function parseIsbnInput(raw) {
+    var s = String(raw || '').replace(/[\s-]/g, '').toUpperCase();
+    if (/^\d{13}$/.test(s)) {
+      return validIsbn13(s) ? { isbn13: s, valid: true }
+        : { isbn13: '', valid: false, reason: 'control' };
+    }
+    if (/^\d{9}[\dX]$/.test(s)) {
+      var sum = 0;
+      for (var i = 0; i < 9; i++) sum += Number(s[i]) * (10 - i);
+      sum += s[9] === 'X' ? 10 : Number(s[9]);
+      if (sum % 11 !== 0) return { isbn13: '', valid: false, reason: 'control' };
+      var base = '978' + s.slice(0, 9), acc = 0;
+      for (var j = 0; j < 12; j++) acc += Number(base[j]) * (j % 2 ? 3 : 1);
+      return { isbn13: base + String((10 - (acc % 10)) % 10), valid: true };
+    }
+    return { isbn13: '', valid: false, reason: 'formato' };
+  }
+  // Estadísticas ampliadas sin campos obligatorios: lo que no consta
+  // (p. ej. gasto por mes de tomos marcados antes de v3.0, sin fecha de
+  // compra) sale vacío y la interfaz lo dice tal cual.
+  function extendedStats(list) {
+    var byPublisher = {}, readByMonth = {}, spentByMonth = {};
+    var owned = 0, read = 0, total = 0, spent = 0, pricedOwned = 0, pricedSpent = 0;
+    (list || []).forEach(function (series) {
+      var st = seriesStats(series), money = seriesSpent(series);
+      owned += st.owned; read += st.read; total += st.total; spent += money.spent;
+      var pub = series.publisher ||
+        String(series.editionName || '').split('·')[0].trim() || 'Sin editorial';
+      if (!byPublisher[pub]) byPublisher[pub] =
+        { publisher: pub, series: 0, owned: 0, read: 0, total: 0, pending: 0, spent: 0 };
+      var b = byPublisher[pub];
+      b.series++; b.owned += st.owned; b.read += st.read; b.total += st.total;
+      b.pending += st.pending; b.spent = Math.round((b.spent + money.spent) * 100) / 100;
+      var seen = {};
+      (series.readLog || []).forEach(function (r) {
+        var d = new Date(r && r.at), k = series.id + '|' + (r && r.vol);
+        if (seen[k] || isNaN(d)) return; seen[k] = 1;
+        var ym = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+        readByMonth[ym] = (readByMonth[ym] || 0) + 1;
+      });
+      var acqAt = {};
+      (series.acquiredLog || []).forEach(function (r) {
+        if (r && r.vol >= 1 && (!acqAt[r.vol] || r.at < acqAt[r.vol])) acqAt[r.vol] = r.at;
+      });
+      (series.volumes || []).forEach(function (v, i) {
+        if (!(v >= 1)) return;
+        var info = volumePriceInfo(series, i + 1);
+        if (info.price > 0) { pricedOwned++; pricedSpent += info.price; }
+        var at = acqAt[i + 1];
+        if (at && info.price > 0) {
+          var d = new Date(at);
+          if (!isNaN(d)) {
+            var ym = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+            spentByMonth[ym] = Math.round(((spentByMonth[ym] || 0) + info.price) * 100) / 100;
+          }
+        }
+      });
+    });
+    var months = function (obj) {
+      return Object.keys(obj).sort().slice(-12)
+        .map(function (ym) { return { month: ym, value: obj[ym] }; });
+    };
+    return {
+      owned: owned, read: read, total: total,
+      pctReadOfOwned: owned ? Math.round(read / owned * 100) : 0,
+      pctReadOfTotal: total ? Math.round(read / total * 100) : 0,
+      spent: Math.round(spent * 100) / 100,
+      avgPrice: pricedOwned ? Math.round(pricedSpent / pricedOwned * 100) / 100 : null,
+      pricedOwned: pricedOwned,
+      byPublisher: Object.keys(byPublisher).map(function (k) { return byPublisher[k]; })
+        .sort(function (a, b) { return b.owned - a.owned || a.publisher.localeCompare(b.publisher); }),
+      readByMonth: months(readByMonth),
+      spentByMonth: months(spentByMonth)
+    };
+  }
+
   var api = { ORIGINS: ORIGINS, originLabel: originLabel, cycleState: cycleState, ensureVolumes: ensureVolumes,
     applyRange: applyRange, seriesStats: seriesStats, shelfCategories: shelfCategories, nextMissing: nextMissing, nextUnread: nextUnread,
     summary: summary, volumePriceInfo: volumePriceInfo, seriesSpent: seriesSpent, sanitizeSeries: sanitizeSeries, sanitizeBackup: sanitizeBackup,
@@ -789,7 +968,10 @@
     entryTitleMatch: entryTitleMatch,
     seriesCeilingFromBooks: seriesCeilingFromBooks,
     canonicalPublisher: canonicalPublisher,
-    chunkText: chunkText, hashText: hashText, mergeSeries: mergeSeries, mergeLibraries: mergeLibraries, EDITION_PATTERNS: EDITION_PATTERNS };
+    chunkText: chunkText, hashText: hashText, mergeSeries: mergeSeries, mergeLibraries: mergeLibraries, EDITION_PATTERNS: EDITION_PATTERNS,
+    compactRanges: compactRanges, missingOf: missingOf, missingReport: missingReport,
+    missingText: missingText, missingCsv: missingCsv, parseIsbnInput: parseIsbnInput,
+    extendedStats: extendedStats, estimatedVolumePrice: estimatedVolumePrice };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.TomoCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
