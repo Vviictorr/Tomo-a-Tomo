@@ -1109,6 +1109,82 @@ function isbnIndexEntry(title,edition,m){
   volumes:{...(generated.volumes||{}),...(curated.volumes||{})}};
  return curated||generated;
 }
+/* Precios normales por tomo (v3.1): PVP de cada ISBN según
+   TodosTusLibros/CEGAL, generado fuera de línea en fragmentos
+   data/precios-XXX.json por id MangaBaka % 128, como el índice ISBN.
+   Es por tomo concreto, no por edición: dentro de una misma colección
+   los precios pueden diferir (subidas con los años) y cada tomo lleva
+   el suyo. Las ediciones curadas llevan sus precios en el propio
+   isbn-covers.json (campo prices). El precio normal solo rellena
+   tomos sin precio propio ni habitual puesto por Víctor; nunca pisa
+   uno suyo y no se guarda en sus datos: vive en este mapa en memoria. */
+const priceShardCache=new Map(),priceShardJobs=new Map();
+const catalogBySeriesId=new Map(),catalogAttempted=new Set();
+async function loadGeneratedPrices(m){
+ const id=m&&m.sourceIds&&m.sourceIds.mangabaka;
+ if(!id)return null;
+ if(priceShardCache.has(id))return priceShardCache.get(id);
+ const shard=Number(id)%128;
+ if(!priceShardJobs.has(shard))priceShardJobs.set(shard,
+  fetchJson('data/precios-'+String(shard).padStart(3,'0')+'.json',{},8000)
+   .then(d=>({ok:true,data:d||{}}))
+   .catch(()=>({ok:false,data:{}})));
+ const res=await priceShardJobs.get(shard);
+ if(!res.ok){priceShardJobs.delete(shard);return null;} // reintentar luego, no cachear el fallo
+ const editions=(res.data&&res.data[String(id)])||null;
+ priceShardCache.set(id,editions);
+ return editions;
+}
+function priceEntryFor(s){
+ const edition={publisher:s.publisher,editionKey:s.editionKey,language:s.editionLanguage};
+ const id=s.sourceIds&&s.sourceIds.mangabaka;
+ const list=id?priceShardCache.get(id):null;
+ let generated=null;
+ if(list){
+  const wantPub=C.normalizeTitle((C.canonicalPublisher(edition.publisher)||{}).name||edition.publisher||'');
+  const wantKey=edition.editionKey||C.editionKeyOf(edition);
+  const lang=String(edition.language||'').toLowerCase();
+  generated=list.find(e=>{
+   const pub=C.normalizeTitle((C.canonicalPublisher(e.publisher)||{}).name||e.publisher||'');
+   if(wantPub&&pub!==wantPub)return false;
+   const sameKey=e.editionKey===wantKey||
+    (['deluxe','3in1','kanzenban'].includes(e.editionKey)&&
+     ['deluxe','3in1','kanzenban'].includes(wantKey));
+   if(!sameKey)return false;
+   if(lang&&e.language&&lang!==String(e.language).toLowerCase()&&
+      !(lang==='es-la'&&e.language==='es'))return false;
+   return true;})||null;
+ }
+ const curated=isbnIndexEntry(s.title,edition,s);
+ const prices={...((generated&&generated.prices)||{}),
+  ...((curated&&curated.prices)||{})};
+ return Object.keys(prices).length?prices:null;
+}
+function catalogFor(s){
+ if(!s)return null;
+ if(catalogBySeriesId.has(s.id))return catalogBySeriesId.get(s.id);
+ const prices=priceEntryFor(s);
+ if(prices)catalogBySeriesId.set(s.id,prices);
+ return prices;
+}
+// Descarga los fragmentos de precios de estas series (solo los que
+// falten) y avisa una vez si llegó algo nuevo, para repintar.
+async function ensureCatalogPrices(list,rerender){
+ const todo=(list||[]).filter(s=>s&&!catalogAttempted.has(s.id));
+ if(!todo.length)return;
+ todo.forEach(s=>catalogAttempted.add(s.id));
+ await loadIsbnIndex();
+ const results=await Promise.all(todo.map(s=>loadGeneratedPrices(s)));
+ let changed=false;
+ todo.forEach((s,i)=>{
+  if(results[i]===null&&s.sourceIds&&s.sourceIds.mangabaka)
+   catalogAttempted.delete(s.id); // fallo de red: reintentar en la próxima apertura
+  const before=catalogBySeriesId.get(s.id);
+  const prices=priceEntryFor(s);
+  if(prices&&prices!==before){catalogBySeriesId.set(s.id,prices);changed=true;}
+ });
+ if(changed&&rerender)rerender();
+}
 // MangaBaka en vivo cuando responde; si no, índice empaquetado. Una sola
 // llamada en curso por serie y caché negativa: nada de gastar cuota con
 // precargas ni reintentos automáticos (límite 30/min, ráfaga 5; si hay
@@ -1687,6 +1763,7 @@ function openDetail(id){const wasHidden=$('#detail').classList.contains('hidden'
  currentId=id;saveNav();renderDetail();$('#detail').classList.remove('hidden');$('#detail').scrollTop=0;
  if(wasHidden)overlayOpened();
  const s=current();if(!s)return;
+ ensureCatalogPrices([s],()=>{if(currentId===id)renderDetail();});
  if(needsRepair(s)||Date.now()-(s.lastRefreshAt||0)>24*3600*1000)refreshSeries(s,false);
  else loadGeneratedIsbn(s).then(()=>{if(currentId===id&&needsRepair(s))refreshSeries(s,false);});}
 function current(){return state.series.find(s=>s.id===currentId);}
@@ -1718,7 +1795,7 @@ function renderDetail(){
  <p>${st.total?`<b>${st.owned}/${st.total}</b> tomos obtenidos (${st.pctOwned}%) · <b>${st.read}</b> leídos`:'<b>Tomos por confirmar</b> en las fuentes todavía'}
  ${miss?`· te falta el <b>${miss}</b>`:''}${unread?`· siguiente por leer: <b>${unread}</b>`:''}
  ${st.complete?`· ${icon('trophy')} ¡Colección completa!`:''}</p>
- ${C.seriesSpent(s).spent?`<p class="muted">Invertido en esta serie: <b>${fmtEur(C.seriesSpent(s).spent)}</b>${C.seriesSpent(s).saved?` · ahorrado ${fmtEur(C.seriesSpent(s).saved)} en ofertas/segunda mano`:''}</p>`:''}
+ ${(()=>{const money=C.seriesSpent(s,catalogFor(s));return money.spent?`<p class="muted">Invertido en esta serie: <b>${fmtEur(money.spent)}</b>${money.saved?` · ahorrado ${fmtEur(money.saved)} en ofertas/segunda mano`:''}</p>`:'';})()}
  <p class="muted">${s.totalVolumes?s.totalVolumes+' tomos conocidos según las fuentes':'Aún no hay tomos conocidos en las fuentes'}.
  Si salen más, la app los añade sola al actualizar.</p>
  <div class="legend"><span class="badge st0">Sin marcar</span><span class="badge st1">Obtenido</span>
@@ -1731,7 +1808,7 @@ function renderDetail(){
  <div class="volumes">${s.volumes.map((v,i)=>{const n=i+1;return `
   <div class="volwrap${highlightVol&&highlightVol.id===s.id&&highlightVol.n===n?' vol-highlight':''}" data-volwrap="${n}"><button class="vol st${v}" data-vol="${i}" aria-label="Tomo ${n}, ${stateLabel(v)}">
   ${imgTag(volumeCandidates(s,n),"Portada del tomo "+n)}
-  <span class="shade"><span class="num">${n}</span><span class="state">${icon(stateIcon(v))} ${['sin marcar','tengo','leído'][v]}</span>${s.volumePrices?.[n]?`<span class="pricebadge">${fmtEur(s.volumePrices[n].price)}${kindLabel(s.volumePrices[n].kind)?' · '+kindLabel(s.volumePrices[n].kind):''}</span>`:''}</span></button>
+  <span class="shade"><span class="num">${n}</span><span class="state">${icon(stateIcon(v))} ${['sin marcar','tengo','leído'][v]}</span>${(()=>{const info=C.volumePriceInfo(s,n,catalogFor(s));return info.price&&(info.custom||info.source==='catalogo')?`<span class="pricebadge">${fmtEur(info.price)}${info.custom&&kindLabel(info.kind)?' · '+kindLabel(info.kind):info.source==='catalogo'?' · normal':''}</span>`:'';})()}</span></button>
   <button class="info" data-volinfo="${n}" aria-label="Ficha del tomo ${n}">${icon('info')}</button></div>`;}).join('')}</div>
  ${s.extras.length?`<h3>Especiales y extras</h3><div class="volumes">${s.extras.map((e,i)=>`
   <div class="volwrap"><button class="vol st${e.state}" data-extra="${i}"><span class="shade"><span class="num">${icon('spark')}</span>
@@ -1745,7 +1822,7 @@ function renderDetail(){
   Completar colección · marcar los ${s.volumes.filter(v=>v===0).length} que faltan como obtenidos</button></div>`:''}
  <div class="row">
   <label style="flex:1">Precio habitual por tomo (€)<input id="priceInput" type="text" inputmode="decimal" value="${s.pricePerVolume?String(s.pricePerVolume).replace('.',','):''}">
-  <small class="muted">Se usa en los tomos sin precio propio. Si uno te costó distinto (oferta, segunda mano…), ponle su precio en la ficha del tomo (botón ⓘ).</small></label>
+  <small class="muted">Si lo dejas vacío, cada tomo usa su precio normal de portada, que puede variar dentro de la colección. Pon aquí un habitual solo si pagas siempre lo mismo (ej. con descuento); el precio propio de un tomo (botón ⓘ) manda sobre todo.</small></label>
  </div>
  <div class="row" style="margin-top:10px">
   <button id="refreshBtn">${icon('spark')} Actualizar datos y tomos</button>
@@ -1802,7 +1879,7 @@ function renderDetail(){
 }
 function openVolume(s,n,setVol){
  const meta=s.volumeMeta?.[n]||{},v=s.volumes[n-1],coverKind=s.volumeCoverKind?.[n]||'';
- const info=C.volumePriceInfo(s,n);
+ const catalog=catalogFor(s),info=C.volumePriceInfo(s,n,catalog);
  openModal(`<div class="vol-detail">${imgTag(volumeCandidates(s,n).map(u=>u.replace('imagessl.casadellibro.com/a/l/t5/','imagessl.casadellibro.com/a/l/t7/')),"Portada del tomo "+n)}
  <div><h2 style="margin:0">${esc(s.title)}</h2><p><b>Tomo ${n}</b>${s.editionName?' · '+esc(s.editionName):''}</p>
  ${meta.contains?`<p>Reúne los ${esc(meta.contains.toLowerCase())} de la edición normal.</p>`:''}
@@ -1817,7 +1894,7 @@ function openVolume(s,n,setVol){
  <div class="pricebox">
   <label>Lo que te costó este tomo (€)
    <input id="volPrice" type="text" inputmode="decimal"
-    value="${info.custom?String(info.price).replace('.',','):''}" placeholder="${s.pricePerVolume?fmtEur(s.pricePerVolume)+' (habitual)':'Sin precio'}"></label>
+    value="${info.custom?String(info.price).replace('.',','):''}" placeholder="${info.price?fmtEur(info.price)+(info.source==='habitual'?' (habitual)':' (precio normal)'):'Sin precio'}"></label>
   <label>Tipo de compra
    <select id="volPriceKind">
     <option value="" ${info.kind===''?'selected':''}>Normal</option>
@@ -1826,23 +1903,23 @@ function openVolume(s,n,setVol){
    </select></label>
   <div class="row">
    <button class="primary" id="volPriceSave">Guardar precio</button>
-   ${info.custom?'<button id="volPriceReset">Usar el precio habitual</button>':''}
+   ${info.custom?`<button id="volPriceReset">Usar el precio ${s.pricePerVolume?'habitual':'normal'}</button>`:''}
   </div>
-  <p class="muted">${info.custom?'Este tomo tiene precio propio'+(kindLabel(info.kind)?' ('+kindLabel(info.kind).toLowerCase()+')':'')+'.':'Sin precio propio: cuenta el habitual de la serie.'}
+  <p class="muted">${info.custom?'Este tomo tiene precio propio'+(kindLabel(info.kind)?' ('+kindLabel(info.kind).toLowerCase()+')':'')+'.':info.source==='habitual'?'Sin precio propio: cuenta tu precio habitual de la serie.':info.source==='catalogo'?'Sin precio propio: cuenta el precio normal de portada de este tomo. Si te costó distinto, escribe lo que pagaste.':'Sin precio conocido para este tomo: escribe lo que pagaste si quieres que sume.'}
   Solo suma a lo invertido si el tomo está obtenido.</p>
  </div>`);
  document.querySelectorAll('[data-setvol]').forEach(b=>b.onclick=()=>{closeModal();setVol(n-1,+b.dataset.setvol);});
  $('#volPriceSave').onclick=()=>{
   const raw=$('#volPrice').value.trim(),kind=$('#volPriceKind').value;
-  const price=raw===''?Number(s.pricePerVolume)||0:parsePriceEs(raw);
+  const price=raw===''?0:parsePriceEs(raw); // vacío = quitar el propio y volver al habitual/normal
   if(!s.volumePrices)s.volumePrices={};
   if(price>0)s.volumePrices[n]={price:Math.round(price*100)/100,kind};
   else delete s.volumePrices[n];
   s.updatedAt=Date.now();save();renderDetail();openVolume(s,n,setVol);
-  toast(price>0?'Precio del tomo '+n+' guardado':'Precio propio quitado');};
+  toast(price>0?'Precio del tomo '+n+' guardado':'Tomo '+n+' sin precio propio: cuenta el '+(s.pricePerVolume?'habitual':'normal'));};
  const reset=$('#volPriceReset');
  if(reset)reset.onclick=()=>{if(s.volumePrices)delete s.volumePrices[n];
-  s.updatedAt=Date.now();save();renderDetail();openVolume(s,n,setVol);toast('Tomo '+n+' con el precio habitual');};
+  s.updatedAt=Date.now();save();renderDetail();openVolume(s,n,setVol);toast('Tomo '+n+' con el precio '+(s.pricePerVolume?'habitual':'normal'));};
 }
 
 /* ---------- Me faltan (v3.0) ---------- */
@@ -1853,7 +1930,9 @@ function downloadText(name,text,type){
 }
 function renderMissing(){
  const box=$('#missingBox');if(!box)return;
- const report=C.missingReport(state.series);
+ ensureCatalogPrices(state.series,()=>{
+  if(!$('#view-missing').classList.contains('hidden'))renderMissing();});
+ const report=C.missingReport(state.series,catalogBySeriesId);
  if(!state.series.length){
   box.innerHTML=`<div class="empty"><svg class="empty-icon"><use href="#i-list"/></svg>
   <h2>Tu estantería está vacía</h2><p>Añade una serie y aquí verás, agrupados por edición, todos los tomos que te faltan.</p>
@@ -1862,8 +1941,8 @@ function renderMissing(){
  }
  const costNote=report.costKnownVolumes
   ?`Coste estimado de los ${report.costKnownVolumes} con precio conocido: <b>${fmtEur(report.totalCost)}</b>`+
-   (report.costKnownVolumes<report.totalMissing?' (del resto no consta precio: pon el precio habitual en su ficha y se estimará)':'')
-  :'Sin precios conocidos todavía: pon el precio habitual en la ficha de cada serie y aquí saldrá el coste estimado.';
+   (report.costKnownVolumes<report.totalMissing?' (del resto no consta precio normal en el índice: pon un precio habitual en su ficha y se estimará)':'')
+  :'Sin precios conocidos todavía: cuando el índice tenga el precio normal de esos tomos, o pongas un precio habitual en su ficha, aquí saldrá el coste estimado.';
  box.innerHTML=`
  <div class="cards">
   <div class="stat"><b>${report.totalMissing}</b><span>tomos te faltan en total</span></div>
@@ -1884,8 +1963,13 @@ function renderMissing(){
    ${g.editionName?`<p class="edition">${esc(g.editionName)}</p>`:''}
    <p>Te faltan: <b>${esc(g.ranges)}</b> · ${g.count} de ${g.total} tomos</p>
    <p class="muted">${g.estCost!==null
-     ?'Coste estimado: <b>'+fmtEur(g.estCost)+'</b> ('+fmtEur(g.estPrice)+' por tomo'+
-      (g.estBasis==='media-precios-propios'?', media de tus precios propios':' habitual')+')'
+     ?'Coste estimado: <b>'+fmtEur(g.estCost)+'</b> ('+
+      (g.estBasis==='catalogo'
+        ?(g.estMin<g.estMax?'precio normal de cada tomo, entre '+fmtEur(g.estMin)+' y '+fmtEur(g.estMax)
+                            :'precio normal de '+fmtEur(g.estPrice)+' por tomo')
+        :fmtEur(g.estPrice)+' por tomo'+
+         (g.estBasis==='media-precios-propios'?', media de tus precios propios':' habitual'))+
+      (g.estKnown<g.count?', de los '+g.estKnown+' con precio conocido':g.estFallback?', y '+g.estFallback+(g.estFallback===1?' estimado':' estimados')+' por la media de tus precios propios':'')+')'
      :'Sin precio conocido para estimar el coste'}</p></div></button>`).join('')
   :`<p class="muted">${icon('trophy')} No te falta ningún tomo de las colecciones con total conocido.</p>`}
  ${report.unknown.length?`<h3>Total por confirmar</h3>
@@ -1918,8 +2002,11 @@ function monthBars(rows,fmt){
   <b>${fmt(r.value)}</b></div>`).join('');
 }
 function renderSummary(){
- const s=C.summary(state.series),ex=C.extendedStats(state.series);
- const report=C.missingReport(state.series);
+ ensureCatalogPrices(state.series,()=>{
+  if(!$('#view-summary').classList.contains('hidden'))renderSummary();});
+ const s=C.summary(state.series,catalogBySeriesId),
+  ex=C.extendedStats(state.series,catalogBySeriesId);
+ const report=C.missingReport(state.series,catalogBySeriesId);
  const card=(v,l)=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`;
  $('#summaryCards').innerHTML=card(s.series,s.series===1?'serie en tu estantería':'series en tu estantería')+card(s.owned,'tomos obtenidos')+
   card(s.read,'tomos leídos')+card(s.pending,'tomos que te faltan')+card(s.unreadOwned,'en casa sin leer')+
@@ -1975,13 +2062,13 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredIns
 $('#installBtn').onclick=async()=>{if(deferredInstall){deferredInstall.prompt();deferredInstall=null;}};
 if('serviceWorker' in navigator){
  const hadController=!!navigator.serviceWorker.controller;
- navigator.serviceWorker.register('sw.js?v=3.0').then(reg=>{reg.update().catch(()=>{});}).catch(()=>{});
+ navigator.serviceWorker.register('sw.js?v=3.1').then(reg=>{reg.update().catch(()=>{});}).catch(()=>{});
  // SW nuevo activado: recargar una sola vez para servir cáscara y datos
  // de la misma versión, sin mezclar HTML nuevo con JS viejo.
  navigator.serviceWorker.addEventListener('controllerchange',()=>{
   if(!hadController)return;
-  try{if(sessionStorage.getItem('tomo-sw-reload-3.0'))return;
-   sessionStorage.setItem('tomo-sw-reload-3.0','1');}catch(e){}
+  try{if(sessionStorage.getItem('tomo-sw-reload-3.1'))return;
+   sessionStorage.setItem('tomo-sw-reload-3.1','1');}catch(e){}
   location.reload();
  });
 }

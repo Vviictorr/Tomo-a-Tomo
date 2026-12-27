@@ -791,3 +791,52 @@ solo cuando está mi cuenta iniciada».
   caídas, migración v2.23, offline, sesión cerrada) en
   `~/workspace/tomo-pruebas/v300/pruebas-v300.js`. Cámara real y cuenta
   real no probadas.
+
+## v3.1 (27 dic 2026) — Precio normal por tomo
+
+- Pregunta de Víctor: si hay una base de datos con el precio normal de
+  cada manga para no ponerlo él, teniendo en cuenta que dentro de una
+  misma colección los tomos pueden tener precios distintos.
+- Sí: TodosTusLibros/CEGAL, la misma fuente del índice ISBN amplio,
+  trae el PVP junto a cada ISBN en sus resultados (el generador de
+  ISBN lo descartaba). PVP único de plataforma; en libros de fondo lo
+  aporta el editor vía DILVE+. Generado fuera de línea igual que el
+  índice ISBN, aceptando solo precios de ISBN ya validados:
+  `~/workspace/tomo-pruebas/precios/generar-precios.py` +
+  `escribir-fragmentos.py`. Cobertura medida: 6.473/7.645 ISBN del
+  índice amplio (84,7 %, 1.031 series) y 428/450 de las ediciones
+  curadas (95,1 %). Por editorial: Milky Way 98,1 %, Planeta 91,8 %,
+  ECC 84,5 %, Norma 83,4 %, Ivrea 83,3 %, Panini 54,8 %, MangaLine
+  37,6 %, La Cúpula 10,5 %. Fragmentos `data/precios-XXX.json`
+  (128, 154 KB en total, solo se descarga el de la serie) +
+  `data/precios-meta.json`; las curadas llevan `prices` en
+  `data/isbn-covers.json`. Sin dependencia en runtime de
+  todostuslibros.com ni de mangabaka.org.
+- Precio por tomo/ISBN concreto, no por edición: 164 de 718 ediciones
+  con ≥3 tomos con precio (22,8 %) tienen precios distintos dentro.
+  Ejemplos validados contra precios conocidos: One Piece normal
+  8,50 y 3 en 1 16,95, Naruto normal 8,50, Fairy Tail 7,50,
+  One-Punch Man 8,00 hasta el tomo 28 y 9,00 desde el 29,
+  Solo Leveling 14,96 (conocido 14,95, un céntimo de diferencia).
+  Google Books sin cuota sin clave (429 en la muestra) y Open Library
+  no da precios: no sirven como base.
+- Orden de mando por tomo: precio propio de Víctor > su precio
+  habitual si lo puso > precio normal de ese tomo. El normal nunca
+  pisa un precio suyo, es editable en la ficha del tomo (al quitar el
+  propio vuelve el normal) y no se guarda en sus datos ni en
+  Firebase: vive en un mapa en memoria desde los fragmentos. Sin
+  precio en el índice, todo queda como antes. Insignia «8,00 € ·
+  normal» en la rejilla; invertido/ahorrado/resumen cuentan el normal
+  de los obtenidos sin precio propio; «Me faltan» suma tomo a tomo y
+  dice el rango cuando varía («precio normal de cada tomo, entre
+  7,50 € y 8,00 €»). Firebase, campos y datos intactos, cero campos
+  nuevos.
+- Marca «Tomo a Tomo v3.1 · 27 dic 2026», caché `tomo-a-tomo-v3-1`,
+  shell `?v=3.1`. Probado: 20/20 lógica en Node
+  (`tomo-pruebas/precios/core-precios-test.js`), 11/11 core previo y
+  15/15 en Chromium real 390/360 con todo https bloqueado
+  (`tomo-pruebas/precios/pruebas-precios.js`, capturas en
+  `tomo-pruebas/precios/capturas/`): propio no pisado, normal distinto
+  dentro de la colección, edición manual, recarga, serie sin precio,
+  Me faltan y resumen. Cuenta real no probada. Subida al repo el
+  27 dic 2026 tras el «Súbela» de Víctor.

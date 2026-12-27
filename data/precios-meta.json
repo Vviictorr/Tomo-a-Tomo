@@ -1,0 +1,154 @@
+{
+ "generatedAt": "2026-12-27",
+ "source": "TodosTusLibros (CEGAL): PVP por ISBN",
+ "series": 1031,
+ "isbns": 7645,
+ "withPrice": 6473,
+ "coveragePct": 84.7,
+ "curatedIsbns": 450,
+ "curatedWithPrice": 428,
+ "shards": 128,
+ "bytes": 154283,
+ "byPublisher": {
+  "Norma Editorial": {
+   "withPrice": 1890,
+   "isbns": 2265,
+   "pct": 83.4
+  },
+  "Planeta Cómic": {
+   "withPrice": 1511,
+   "isbns": 1646,
+   "pct": 91.8
+  },
+  "Ivrea España": {
+   "withPrice": 1293,
+   "isbns": 1553,
+   "pct": 83.3
+  },
+  "Milky Way Ediciones": {
+   "withPrice": 867,
+   "isbns": 884,
+   "pct": 98.1
+  },
+  "Panini Manga España": {
+   "withPrice": 224,
+   "isbns": 409,
+   "pct": 54.8
+  },
+  "ECC Ediciones": {
+   "withPrice": 322,
+   "isbns": 381,
+   "pct": 84.5
+  },
+  "MangaLine Ediciones": {
+   "withPrice": 41,
+   "isbns": 109,
+   "pct": 37.6
+  },
+  "Tomodomo": {
+   "withPrice": 61,
+   "isbns": 64,
+   "pct": 95.3
+  },
+  "Ediciones Babylon": {
+   "withPrice": 57,
+   "isbns": 57,
+   "pct": 100.0
+  },
+  "SEKAI Editorial": {
+   "withPrice": 40,
+   "isbns": 44,
+   "pct": 90.9
+  },
+  "Kitsune Manga": {
+   "withPrice": 35,
+   "isbns": 42,
+   "pct": 83.3
+  },
+  "Ediciones La Cúpula": {
+   "withPrice": 4,
+   "isbns": 38,
+   "pct": 10.5
+  },
+  "Devir Iberia": {
+   "withPrice": 28,
+   "isbns": 28,
+   "pct": 100.0
+  },
+  "Fandogamia": {
+   "withPrice": 21,
+   "isbns": 24,
+   "pct": 87.5
+  },
+  "Ponent Mon": {
+   "withPrice": 3,
+   "isbns": 21,
+   "pct": 14.3
+  },
+  "Odaiba Ediciones": {
+   "withPrice": 18,
+   "isbns": 18,
+   "pct": 100.0
+  },
+  "Kibook Ediciones": {
+   "withPrice": 15,
+   "isbns": 15,
+   "pct": 100.0
+  },
+  "Arechi": {
+   "withPrice": 10,
+   "isbns": 11,
+   "pct": 90.9
+  },
+  "Distrito Manga": {
+   "withPrice": 8,
+   "isbns": 8,
+   "pct": 100.0
+  },
+  "Monogatari Novels": {
+   "withPrice": 7,
+   "isbns": 7,
+   "pct": 100.0
+  },
+  "Ooso Comics": {
+   "withPrice": 7,
+   "isbns": 7,
+   "pct": 100.0
+  },
+  "Satori Ediciones": {
+   "withPrice": 2,
+   "isbns": 4,
+   "pct": 50.0
+  },
+  "Moztros Editorial": {
+   "withPrice": 3,
+   "isbns": 3,
+   "pct": 100.0
+  },
+  "Pika Ediciones": {
+   "withPrice": 2,
+   "isbns": 2,
+   "pct": 100.0
+  },
+  "Moondust Ediciones": {
+   "withPrice": 2,
+   "isbns": 2,
+   "pct": 100.0
+  },
+  "Nowevolution Editorial": {
+   "withPrice": 0,
+   "isbns": 1,
+   "pct": 0.0
+  },
+  "Tentai Books": {
+   "withPrice": 1,
+   "isbns": 1,
+   "pct": 100.0
+  },
+  "Ediciones Fujur": {
+   "withPrice": 1,
+   "isbns": 1,
+   "pct": 100.0
+  }
+ }
+}
