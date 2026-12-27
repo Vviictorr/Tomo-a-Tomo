@@ -73,29 +73,57 @@
   var PRICE_KINDS = ['', 'oferta', 'segunda-mano'];
   function cleanPrice(v) { var n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; }
   function cleanKind(k) { return PRICE_KINDS.indexOf(k) >= 0 ? k : ''; }
-  function volumePriceInfo(series, n) {
+  // Precio de un tomo, por orden de mando: 1) el precio propio que puso
+  // Víctor en ese tomo, 2) su precio habitual de la serie si lo puso,
+  // 3) el precio normal (PVP) de ESE tomo concreto según el índice de
+  // precios por ISBN (data/precios-XXX.json, TodosTusLibros/CEGAL).
+  // El precio normal es por tomo, no por edición: dentro de una misma
+  // colección los tomos pueden costar distinto (subidas con los años)
+  // y el índice guarda el de cada ISBN. El catálogo no se guarda en
+  // los datos del usuario: llega como mapa {tomo: precio} aparte y
+  // nunca pisa un precio puesto por él.
+  function catalogPrice(catalog, n) {
+    return catalog && typeof catalog === 'object' ? cleanPrice(catalog[n]) : 0;
+  }
+  function volumePriceInfo(series, n, catalog) {
     var custom = series && series.volumePrices && typeof series.volumePrices === 'object'
       ? series.volumePrices[n] : null;
     if (custom && typeof custom === 'object' && cleanPrice(custom.price) > 0) {
-      return { price: cleanPrice(custom.price), kind: cleanKind(custom.kind), custom: true };
+      return { price: cleanPrice(custom.price), kind: cleanKind(custom.kind),
+        custom: true, source: 'propio' };
     }
-    return { price: cleanPrice(series && series.pricePerVolume), kind: '', custom: false };
+    var habitual = cleanPrice(series && series.pricePerVolume);
+    if (habitual) return { price: habitual, kind: '', custom: false, source: 'habitual' };
+    var normal = catalogPrice(catalog, n);
+    if (normal) return { price: normal, kind: '', custom: false, source: 'catalogo' };
+    return { price: 0, kind: '', custom: false, source: '' };
   }
-  function seriesSpent(series) {
+  // Mapa de precios normales por id de serie guardada (lo monta app.js
+  // desde los fragmentos); acepta Map u objeto plano.
+  function catalogFor(catalogById, series) {
+    if (!catalogById || !series) return null;
+    if (typeof catalogById.get === 'function') return catalogById.get(series.id) || null;
+    return catalogById[series.id] || null;
+  }
+  function seriesSpent(series, catalog) {
     ensureVolumes(series);
     var spent = 0, saved = 0, deals = 0, secondHand = 0;
     var habitual = cleanPrice(series.pricePerVolume);
-    function add(info) {
+    function add(info, reference) {
       spent += info.price;
       if (info.kind === 'oferta') deals++;
       if (info.kind === 'segunda-mano') secondHand++;
-      if (info.custom && habitual > info.price) saved += habitual - info.price;
+      // Ahorrado frente a lo que habría costado sin oferta: el habitual
+      // si lo hay, si no el precio normal de ese tomo.
+      if (info.custom && reference > info.price) saved += reference - info.price;
     }
-    series.volumes.forEach(function (v, i) { if (v >= 1) add(volumePriceInfo(series, i + 1)); });
+    series.volumes.forEach(function (v, i) {
+      if (v >= 1) add(volumePriceInfo(series, i + 1, catalog),
+        habitual || catalogPrice(catalog, i + 1)); });
     (series.extras || []).forEach(function (e) {
       if (e.state >= 1) add(cleanPrice(e.price) > 0
         ? { price: cleanPrice(e.price), kind: cleanKind(e.kind), custom: true }
-        : { price: habitual, kind: '', custom: false });
+        : { price: habitual, kind: '', custom: false }, habitual);
     });
     return { spent: Math.round(spent * 100) / 100, saved: Math.round(saved * 100) / 100,
       deals: deals, secondHand: secondHand };
@@ -110,7 +138,7 @@
     for (var i = 0; i < series.volumes.length; i++) if (series.volumes[i] === 1) return i + 1;
     return null;
   }
-  function summary(list) {
+  function summary(list, catalogById) {
     var s = { series: 0, wishlist: 0, total: 0, owned: 0, read: 0, pending: 0, unreadOwned: 0,
       completeSeries: 0, spent: 0, saved: 0, deals: 0, secondHand: 0, byOrigin: {}, byEdition: {}, readThisMonth: 0, lastRead: [] };
     (list || []).forEach(function (series) {
@@ -119,7 +147,7 @@
       var st = seriesStats(series);
       s.total += st.total; s.owned += st.owned; s.read += st.read; s.pending += st.pending; s.unreadOwned += st.unreadOwned;
       if (st.complete) s.completeSeries++;
-      var money = seriesSpent(series);
+      var money = seriesSpent(series, catalogFor(catalogById, series));
       s.spent += money.spent; s.saved += money.saved; s.deals += money.deals; s.secondHand += money.secondHand;
       var o = originLabel(series.origin);
       if (!s.byOrigin[o]) s.byOrigin[o] = { series: 0, owned: 0, read: 0, total: 0 };
@@ -828,22 +856,43 @@
     var avg = prices.reduce(function (a, b) { return a + b; }, 0) / prices.length;
     return { price: Math.round(avg * 100) / 100, basis: 'media-precios-propios' };
   }
-  function missingReport(list) {
+  function missingReport(list, catalogById) {
     var groups = [], unknown = [], totalMissing = 0, totalCost = 0, costKnown = 0;
     (list || []).forEach(function (series) {
       var m = missingOf(series);
       if (m.unknown) { unknown.push({ id: series.id, title: series.title,
         editionName: series.editionName || '' }); return; }
       if (!m.missing.length) return;
-      var est = estimatedVolumePrice(series);
-      var cost = est.price ? Math.round(est.price * m.missing.length * 100) / 100 : null;
+      // Coste tomo a tomo: cada tomo que falta suma SU precio (propio,
+      // habitual o el normal de ese tomo, que puede diferir del resto
+      // de la colección). Solo si un tomo no tiene ninguno se estima
+      // con la media de los precios propios conocidos, como antes.
+      var catalog = catalogFor(catalogById, series);
+      var fallback = estimatedVolumePrice(series);
+      var cost = 0, known = 0, min = null, max = null, basis = '', fallbackUsed = 0;
+      m.missing.forEach(function (n) {
+        var info = volumePriceInfo(series, n, catalog);
+        var price = info.price, source = info.source;
+        if (!price && fallback.basis === 'media-precios-propios') {
+          price = fallback.price; source = fallback.basis; fallbackUsed++;
+        }
+        if (!price) return;
+        cost += price; known++;
+        min = min === null ? price : Math.min(min, price);
+        max = max === null ? price : Math.max(max, price);
+        if (source === 'catalogo') basis = 'catalogo';
+        else if (!basis) basis = source;
+      });
+      cost = known ? Math.round(cost * 100) / 100 : null;
       totalMissing += m.missing.length;
-      if (cost !== null) { totalCost += cost; costKnown += m.missing.length; }
+      if (cost !== null) { totalCost += cost; costKnown += known; }
       groups.push({ id: series.id, title: series.title,
         editionName: series.editionName || '', publisher: series.publisher || '',
         missing: m.missing, ranges: compactRanges(m.missing),
         count: m.missing.length, total: m.total,
-        estPrice: est.price, estBasis: est.basis, estCost: cost });
+        estPrice: known ? Math.round(cost / known * 100) / 100 : null,
+        estMin: min, estMax: max, estKnown: known, estFallback: fallbackUsed,
+        estBasis: basis, estCost: cost });
     });
     groups.sort(function (a, b) { return a.title.localeCompare(b.title); });
     return { groups: groups, unknown: unknown, totalMissing: totalMissing,
@@ -900,11 +949,12 @@
   // Estadísticas ampliadas sin campos obligatorios: lo que no consta
   // (p. ej. gasto por mes de tomos marcados antes de v3.0, sin fecha de
   // compra) sale vacío y la interfaz lo dice tal cual.
-  function extendedStats(list) {
+  function extendedStats(list, catalogById) {
     var byPublisher = {}, readByMonth = {}, spentByMonth = {};
     var owned = 0, read = 0, total = 0, spent = 0, pricedOwned = 0, pricedSpent = 0;
     (list || []).forEach(function (series) {
-      var st = seriesStats(series), money = seriesSpent(series);
+      var catalog = catalogFor(catalogById, series);
+      var st = seriesStats(series), money = seriesSpent(series, catalog);
       owned += st.owned; read += st.read; total += st.total; spent += money.spent;
       var pub = series.publisher ||
         String(series.editionName || '').split('·')[0].trim() || 'Sin editorial';
@@ -926,7 +976,7 @@
       });
       (series.volumes || []).forEach(function (v, i) {
         if (!(v >= 1)) return;
-        var info = volumePriceInfo(series, i + 1);
+        var info = volumePriceInfo(series, i + 1, catalog);
         if (info.price > 0) { pricedOwned++; pricedSpent += info.price; }
         var at = acqAt[i + 1];
         if (at && info.price > 0) {
