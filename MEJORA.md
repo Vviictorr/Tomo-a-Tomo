@@ -840,3 +840,31 @@ solo cuando está mi cuenta iniciada».
   dentro de la colección, edición manual, recarga, serie sin precio,
   Me faltan y resumen. Cuenta real no probada. Subida al repo el
   27 dic 2026 tras el «Súbela» de Víctor.
+
+## v3.2 (28 dic 2026) — precio visible en colecciones ya guardadas (en local, sin subir)
+- Víctor: «Hay en algunos que si me lo pone y en otros no, por ejemplo
+  en solo leveling o Fairy tail no me salen pero en Boruto si».
+  Causa general, tres frentes: (1) si la serie tenía precio habitual
+  puesto, ese mandaba sobre el normal pero la rejilla no pintaba
+  insignia alguna — parecía que no había precio; (2) el idioma
+  guardado como «es-ES»/«spa» no emparejaba con el «es» del índice;
+  (3) clave de edición guardada como «tankobon»/desconocida o
+  editorial corta no emparejaban. Boruto, sin habitual y con datos
+  en la forma ideal, sí salía.
+- Arreglo: insignia «7,12 € · habitual» visible, precio normal de
+  referencia en la ficha del tomo y botón «Quitar el habitual y usar
+  el precio normal de cada tomo» (su habitual sigue mandando si no
+  lo quita; nada se cambia solo). Emparejamiento normalizado de
+  idioma/editorial/clave en precios e ISBN (curado y generado), sin
+  aflojar lo que distingue ediciones. Reintento si el índice curado
+  falla al cargar y rescate de precio cuando solo consta una edición
+  de esa editorial/idioma aunque la clave de formato difiera. Firebase/datos/campos intactos.
+- Muestra amplia antes→después (378 ediciones reales de los
+  fragmentos, 27 editoriales, 8 formas de colección guardada):
+  con catálogo 220/378 → 378/378; con insignia visible 171/378 →
+  378/378. Probado 13/13 en Chromium 390/360 con https bloqueado
+  (`tomo-pruebas/precios-v32/pruebas-v32.js`): Solo/Fairy con
+  habitual visible, quitar habitual → normal por tomo, Boruto
+  sigue 8,50 normal, propio no pisado, recarga. Regresión: 20/20
+  precios, 11/11 core, 15/15 navegador v3.1. Marca «Tomo a Tomo
+  v3.2 · 28 dic 2026», caché `tomo-a-tomo-v3-2`, shell `?v=3.2`.
