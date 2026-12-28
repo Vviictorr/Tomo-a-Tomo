@@ -545,7 +545,13 @@
     return ceil;
   }
   function editionKeyOf(series){
-    if(series && series.editionKey) return series.editionKey;
+    // Claves guardadas por versiones/fuentes distintas: «tankobon» o
+    // «normal» son la edición normal; una clave desconocida se deriva
+    // del nombre de la edición en vez de no emparejar con nada (v3.2:
+    // colecciones guardadas así se quedaban sin precio normal).
+    var k=String((series&&series.editionKey)||'').toLowerCase().trim();
+    if(['standard','3in1','deluxe','kanzenban','boxset','wideban','omnibus'].indexOf(k)>=0) return k;
+    if(['normal','tankobon','tankōbon','regular','paperback','rústica','rustica'].indexOf(k)>=0) return 'standard';
     var ed=detectEdition((series&&series.editionName)||'');
     return ed?ed.key:'standard';
   }

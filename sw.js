@@ -1,6 +1,6 @@
-/* Tomo a Tomo v3.1 — caché primero con actualización en segundo plano.
+/* Tomo a Tomo v3.2 — caché primero con actualización en segundo plano.
  *
- * - Cáscara (HTML/CSS/JS con ?v=3.1): se sirve de caché al instante y se
+ * - Cáscara (HTML/CSS/JS con ?v=3.2): se sirve de caché al instante y se
  *   refresca por detrás. Como los assets llevan la versión en la URL,
  *   un HTML nuevo nunca se mezcla con JS viejo: pide app.js?v=<nueva>,
  *   que no está en la caché antigua y baja de red.
@@ -13,12 +13,12 @@
  * El SW nuevo se activa en cuanto se instala (skipWaiting + claim) y la
  * app recarga una sola vez al cambiar de controlador si ya había uno.
  */
-const CACHE = 'tomo-a-tomo-v3-1';
+const CACHE = 'tomo-a-tomo-v3-2';
 const DATA_CACHE = 'tomo-a-tomo-data-v1';
 const COVER_CACHE = 'tomo-a-tomo-covers-v1';
 const KEEP = [CACHE, DATA_CACHE, COVER_CACHE];
 const SHELL = ['./', 'index.html',
-  'styles.css?v=3.1', 'core.js?v=3.1', 'cloud.js?v=3.1', 'app.js?v=3.1',
+  'styles.css?v=3.2', 'core.js?v=3.2', 'cloud.js?v=3.2', 'app.js?v=3.2',
   'manifest.json', 'icon.svg', 'data/meta.json', 'data/isbn-covers.json'];
 
 self.addEventListener('install', e => {

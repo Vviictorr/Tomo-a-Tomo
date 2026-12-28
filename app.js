@@ -1065,43 +1065,62 @@ async function loadGeneratedIsbn(m){
  isbnShardCache.set(id,editions);
  return editions;
 }
+// Emparejamiento de edición guardada ↔ índice (v3.2). Las colecciones
+// guardadas por versiones y fuentes distintas traen el idioma como
+// «es», «es-ES», «spa» o «spanish», la editorial completa o corta y la
+// clave como «standard» o «tankobon»; comparar en crudo dejaba series
+// enteras sin portada exacta ni precio normal (Solo Leveling y Fairy
+// Tail sin precio en v3.1, Boruto sí). Se normaliza antes de comparar,
+// sin aflojar lo que distingue ediciones: editorial, formato e idioma
+// siguen teniendo que concordar.
+function normLangCode(raw){
+ const l=String(raw||'').toLowerCase().trim().replace(/_/g,'-');
+ if(!l)return '';
+ const map={spa:'es',spanish:'es',espanol:'es','es-es':'es',cat:'ca',catalan:'ca',
+  catala:'ca',eng:'en',english:'en',jpn:'ja',kor:'ko',chi:'zh',zho:'zh','pt-br':'pt-br'};
+ if(map[l])return map[l];
+ // Región que no cambia el idioma de la edición (es-ES, en-US…): fuera.
+ // es-la se conserva: es otra edición y solo casa con es donde ya casaba.
+ return l==='es-la'?'es-la':l.split('-')[0];
+}
+function langEntryMatches(savedLang,entryLang){
+ const lang=normLangCode(savedLang),entry=normLangCode(entryLang);
+ if(!lang||!entry)return true;
+ return lang===entry||(lang==='es-la'&&entry==='es');
+}
+function publisherEntryMatches(savedPub,entryPub){
+ const want=C.normalizeTitle((C.canonicalPublisher(savedPub)||{}).name||savedPub||'');
+ const pub=C.normalizeTitle((C.canonicalPublisher(entryPub)||{}).name||entryPub||'');
+ if(!want||!pub)return true;
+ // Completa o corta («Milky» / «Milky Way Ediciones»), pero por token
+ // entero: «Ivrea Argentina» no casa con «Ivrea España» ni «Panini
+ // Manga México» con «Panini Manga España».
+ return pub===want||pub.startsWith(want+' ')||want.startsWith(pub+' ');
+}
+function editionEntryMatches(edition,e,recopilatorias){
+ if(!publisherEntryMatches(edition.publisher,e.publisher))return false;
+ const wantKey=C.editionKeyOf(edition);
+ const sameKey=e.editionKey===wantKey||
+  (recopilatorias.includes(e.editionKey)&&recopilatorias.includes(wantKey));
+ if(!sameKey)return false;
+ return langEntryMatches(edition.language,e.language);
+}
 function generatedIsbnEntry(m,edition){
  const id=m&&m.sourceIds&&m.sourceIds.mangabaka;
  const list=id?isbnShardCache.get(id):null;
  if(!list||!edition)return null;
- const wantPub=C.normalizeTitle((C.canonicalPublisher(edition.publisher)||{}).name||edition.publisher||'');
- const wantKey=edition.editionKey||C.editionKeyOf(edition);
- const lang=String(edition.language||'').toLowerCase();
- return list.find(e=>{
-  const pub=C.normalizeTitle((C.canonicalPublisher(e.publisher)||{}).name||e.publisher||'');
-  if(wantPub&&pub!==wantPub)return false;
-  const sameKey=e.editionKey===wantKey||
-   (['deluxe','3in1','kanzenban'].includes(e.editionKey)&&
-    ['deluxe','3in1','kanzenban'].includes(wantKey));
-  if(!sameKey)return false;
-  if(lang&&e.language&&lang!==String(e.language).toLowerCase()&&
-     !(lang==='es-la'&&e.language==='es'))return false;
-  return true;})||null;
+ return list.find(e=>editionEntryMatches(edition,e,
+  ['deluxe','3in1','kanzenban']))||null;
 }
 function isbnIndexEntry(title,edition,m){
  if(!edition)return null;
  const generated=generatedIsbnEntry(m,edition);
  if(!isbnIndex)return generated;
  const wantTitle=C.normalizeTitle(title);
- const wantPub=C.normalizeTitle((C.canonicalPublisher(edition.publisher)||{}).name||edition.publisher||'');
- const wantKey=edition.editionKey||C.editionKeyOf(edition);
- const lang=String(edition.language||'').toLowerCase();
  const curated=isbnIndex.find(e=>{
   const titles=[e.title,...(e.aliases||[])].map(t=>C.normalizeTitle(t));
   if(!titles.includes(wantTitle))return false;
-  const pub=C.normalizeTitle((C.canonicalPublisher(e.publisher)||{}).name||e.publisher||'');
-  if(wantPub&&pub!==wantPub)return false;
-  const sameKey=e.editionKey===wantKey||
-   (['deluxe','3in1'].includes(e.editionKey)&&['deluxe','3in1'].includes(wantKey));
-  if(!sameKey)return false;
-  if(lang&&e.language&&lang!==String(e.language).toLowerCase()&&
-     !(lang==='es-la'&&e.language==='es'))return false;
-  return true;})||null;
+  return editionEntryMatches(edition,e,['deluxe','3in1']);})||null;
  // Unión de ambos índices, curado manda: el generado de una serie mal
  // emparejada (Gaiden de Fairy Tail, Norma con 4 ISBN) pisaba al curado
  // de 63 y la serie reañadida salía con solo 4 portadas.
@@ -1136,26 +1155,31 @@ async function loadGeneratedPrices(m){
  return editions;
 }
 function priceEntryFor(s){
- const edition={publisher:s.publisher,editionKey:s.editionKey,language:s.editionLanguage};
+ const edition={publisher:s.publisher,editionKey:s.editionKey,
+  editionName:s.editionName,language:s.editionLanguage};
  const id=s.sourceIds&&s.sourceIds.mangabaka;
  const list=id?priceShardCache.get(id):null;
- let generated=null;
- if(list){
-  const wantPub=C.normalizeTitle((C.canonicalPublisher(edition.publisher)||{}).name||edition.publisher||'');
-  const wantKey=edition.editionKey||C.editionKeyOf(edition);
-  const lang=String(edition.language||'').toLowerCase();
-  generated=list.find(e=>{
-   const pub=C.normalizeTitle((C.canonicalPublisher(e.publisher)||{}).name||e.publisher||'');
-   if(wantPub&&pub!==wantPub)return false;
-   const sameKey=e.editionKey===wantKey||
-    (['deluxe','3in1','kanzenban'].includes(e.editionKey)&&
-     ['deluxe','3in1','kanzenban'].includes(wantKey));
-   if(!sameKey)return false;
-   if(lang&&e.language&&lang!==String(e.language).toLowerCase()&&
-      !(lang==='es-la'&&e.language==='es'))return false;
-   return true;})||null;
+ let generated=list?list.find(e=>editionEntryMatches(edition,e,
+  ['deluxe','3in1','kanzenban']))||null:null;
+ if(!generated&&list){
+  // Rescate seguro solo para precios (no portadas): si de esta serie
+  // solo consta UNA edición de esa editorial e idioma en el índice,
+  // es esa aunque la clave de formato guardada difiera (p. ej.
+  // «deluxe» en una serie a color cuya edición es la normal). Con
+  // dos o más candidatas no se adivina.
+  const cands=list.filter(e=>publisherEntryMatches(edition.publisher,e.publisher)&&
+   langEntryMatches(edition.language,e.language));
+  if(cands.length===1)generated=cands[0];
  }
- const curated=isbnIndexEntry(s.title,edition,s);
+ let curated=isbnIndexEntry(s.title,edition,s);
+ if(!(curated&&curated.prices)&&isbnIndex){
+  const wantTitle=C.normalizeTitle(s.title);
+  const cands=isbnIndex.filter(e=>
+   [e.title,...(e.aliases||[])].map(t=>C.normalizeTitle(t)).includes(wantTitle)&&
+   publisherEntryMatches(edition.publisher,e.publisher)&&
+   langEntryMatches(edition.language,e.language)&&e.prices);
+  if(cands.length===1)curated=cands[0];
+ }
  const prices={...((generated&&generated.prices)||{}),
   ...((curated&&curated.prices)||{})};
  return Object.keys(prices).length?prices:null;
@@ -1177,7 +1201,7 @@ async function ensureCatalogPrices(list,rerender){
  const results=await Promise.all(todo.map(s=>loadGeneratedPrices(s)));
  let changed=false;
  todo.forEach((s,i)=>{
-  if(results[i]===null&&s.sourceIds&&s.sourceIds.mangabaka)
+  if((results[i]===null&&s.sourceIds&&s.sourceIds.mangabaka)||isbnIndexFailed)
    catalogAttempted.delete(s.id); // fallo de red: reintentar en la próxima apertura
   const before=catalogBySeriesId.get(s.id);
   const prices=priceEntryFor(s);
@@ -1808,7 +1832,7 @@ function renderDetail(){
  <div class="volumes">${s.volumes.map((v,i)=>{const n=i+1;return `
   <div class="volwrap${highlightVol&&highlightVol.id===s.id&&highlightVol.n===n?' vol-highlight':''}" data-volwrap="${n}"><button class="vol st${v}" data-vol="${i}" aria-label="Tomo ${n}, ${stateLabel(v)}">
   ${imgTag(volumeCandidates(s,n),"Portada del tomo "+n)}
-  <span class="shade"><span class="num">${n}</span><span class="state">${icon(stateIcon(v))} ${['sin marcar','tengo','leído'][v]}</span>${(()=>{const info=C.volumePriceInfo(s,n,catalogFor(s));return info.price&&(info.custom||info.source==='catalogo')?`<span class="pricebadge">${fmtEur(info.price)}${info.custom&&kindLabel(info.kind)?' · '+kindLabel(info.kind):info.source==='catalogo'?' · normal':''}</span>`:'';})()}</span></button>
+  <span class="shade"><span class="num">${n}</span><span class="state">${icon(stateIcon(v))} ${['sin marcar','tengo','leído'][v]}</span>${(()=>{const info=C.volumePriceInfo(s,n,catalogFor(s));return info.price?`<span class="pricebadge">${fmtEur(info.price)}${info.custom&&kindLabel(info.kind)?' · '+kindLabel(info.kind):info.source==='catalogo'?' · normal':info.source==='habitual'?' · habitual':''}</span>`:'';})()}</span></button>
   <button class="info" data-volinfo="${n}" aria-label="Ficha del tomo ${n}">${icon('info')}</button></div>`;}).join('')}</div>
  ${s.extras.length?`<h3>Especiales y extras</h3><div class="volumes">${s.extras.map((e,i)=>`
   <div class="volwrap"><button class="vol st${e.state}" data-extra="${i}"><span class="shade"><span class="num">${icon('spark')}</span>
@@ -1824,6 +1848,7 @@ function renderDetail(){
   <label style="flex:1">Precio habitual por tomo (€)<input id="priceInput" type="text" inputmode="decimal" value="${s.pricePerVolume?String(s.pricePerVolume).replace('.',','):''}">
   <small class="muted">Si lo dejas vacío, cada tomo usa su precio normal de portada, que puede variar dentro de la colección. Pon aquí un habitual solo si pagas siempre lo mismo (ej. con descuento); el precio propio de un tomo (botón ⓘ) manda sobre todo.</small></label>
  </div>
+ ${s.pricePerVolume&&catalogFor(s)?`<div class="row"><button id="dropHabitual">Quitar el habitual y usar el precio normal de cada tomo</button></div>`:''}
  <div class="row" style="margin-top:10px">
   <button id="refreshBtn">${icon('spark')} Actualizar datos y tomos</button>
   <button id="addExtra">${icon('plus')} Añadir especial/extra</button>
@@ -1869,6 +1894,9 @@ function renderDetail(){
  const hlBtn=$('#highlightCycle');
  if(hlBtn)hlBtn.onclick=()=>{const i=highlightVol.n-1;setVol(i,C.cycleState(s.volumes[i]||0));};
  $('#priceInput').onchange=e=>{s.pricePerVolume=parsePriceEs(e.target.value);save();renderDetail();};
+ const dropHabitual=$('#dropHabitual');
+ if(dropHabitual)dropHabitual.onclick=()=>{s.pricePerVolume=0;s.updatedAt=Date.now();
+  save();renderDetail();toast('Sin habitual: cada tomo usa su precio normal');};
  $('#noteInput').onchange=e=>{s.note=e.target.value;save();};
  $('#refreshBtn').onclick=()=>refreshSeries(s,true);
  $('#addExtra').onclick=()=>{const name=prompt('Nombre del especial (ej. «Guía oficial», «Tomo 0»)');
@@ -1906,6 +1934,8 @@ function openVolume(s,n,setVol){
    ${info.custom?`<button id="volPriceReset">Usar el precio ${s.pricePerVolume?'habitual':'normal'}</button>`:''}
   </div>
   <p class="muted">${info.custom?'Este tomo tiene precio propio'+(kindLabel(info.kind)?' ('+kindLabel(info.kind).toLowerCase()+')':'')+'.':info.source==='habitual'?'Sin precio propio: cuenta tu precio habitual de la serie.':info.source==='catalogo'?'Sin precio propio: cuenta el precio normal de portada de este tomo. Si te costó distinto, escribe lo que pagaste.':'Sin precio conocido para este tomo: escribe lo que pagaste si quieres que sume.'}
+  ${(()=>{const normal=catalog&&Number(catalog[n])>0?Number(catalog[n]):0;
+   return normal&&info.source!=='catalogo'?'El precio normal de portada de este tomo es '+fmtEur(normal)+'.':'';})()}
   Solo suma a lo invertido si el tomo está obtenido.</p>
  </div>`);
  document.querySelectorAll('[data-setvol]').forEach(b=>b.onclick=()=>{closeModal();setVol(n-1,+b.dataset.setvol);});
@@ -2062,13 +2092,13 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredIns
 $('#installBtn').onclick=async()=>{if(deferredInstall){deferredInstall.prompt();deferredInstall=null;}};
 if('serviceWorker' in navigator){
  const hadController=!!navigator.serviceWorker.controller;
- navigator.serviceWorker.register('sw.js?v=3.1').then(reg=>{reg.update().catch(()=>{});}).catch(()=>{});
+ navigator.serviceWorker.register('sw.js?v=3.2').then(reg=>{reg.update().catch(()=>{});}).catch(()=>{});
  // SW nuevo activado: recargar una sola vez para servir cáscara y datos
  // de la misma versión, sin mezclar HTML nuevo con JS viejo.
  navigator.serviceWorker.addEventListener('controllerchange',()=>{
   if(!hadController)return;
-  try{if(sessionStorage.getItem('tomo-sw-reload-3.1'))return;
-   sessionStorage.setItem('tomo-sw-reload-3.1','1');}catch(e){}
+  try{if(sessionStorage.getItem('tomo-sw-reload-3.2'))return;
+   sessionStorage.setItem('tomo-sw-reload-3.2','1');}catch(e){}
   location.reload();
  });
 }
